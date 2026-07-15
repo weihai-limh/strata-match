@@ -1,0 +1,56 @@
+# strata-match 配置文件
+
+server:
+  host: "0.0.0.0"
+  port: 13156
+  debug: false
+  reload: false
+
+database:
+  path: "data/strata_match.db"
+  wal_mode: true
+
+llm:
+  api_base: "https://api.deepseek.com"
+  api_key: "your-api-key"
+  tag_model: "deepseek-v4-flash"
+  compose_model: "deepseek-v4-flash"
+  timeout: 5
+  max_retries: 1
+  max_tokens: 200
+  temperature: 0
+
+matching:
+  top_n: 3
+  fallback_strategy: "per_type"  # per_type / global
+
+cache:
+  enabled: true
+  max_size: 1000
+  ttl: 3600  # 1小时
+
+logging:
+  level: "INFO"
+  file: "logs/app.log"
+  format: "json"  # json / text
+
+cors:
+  enabled: true
+  allow_origins: ["*"]
+  allow_methods: ["*"]
+  allow_headers: ["*"]
+
+# v0_1_1 新增配置段
+auth:
+  enabled: false       # 是否开启用户ID校验
+  required: false      # 是否强制校验（仅 enabled=true 时生效）
+  exempt_paths:        # 豁免路径（synth-loop 内部调用不校验 user-id）
+    - "/api/v1/query"
+    - "/api/v1/jobs"
+    - "/api/v1/users"
+    - "/api/v1/prompts"
+    - "/api/v1/skills-prompt"
+    - "/api/v1/tools"
+    - "/api/v1/assets"
+    - "/api/v1/tags"
+    - "/health"

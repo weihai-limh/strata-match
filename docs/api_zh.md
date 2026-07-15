@@ -1,0 +1,942 @@
+﻿# strata-match API 文档
+
+## 目录
+
+- [概述](#概述)
+- [认证](#认证)
+- [错误处理](#错误处理)
+- [API 端点](#api-端点)
+  - [智能查询](#智能查询)
+  - [Prompt 管理](#prompt-管理)
+  - [Skills Prompt 管理](#skills-prompt-管理)
+  - [标签管理](#标签管理)
+  - [Assets 管理](#assets-管理)
+  - [Tools 管理](#tools-管理)
+  - [Job 管理](#job-管理)
+  - [健康检查](#健康检查)
+
+## 概述
+
+strata-match 提供 RESTful API，所有请求和响应均使用 JSON 格式。
+
+**Base URL**: `http://localhost:13156`
+
+**API 版本**: v1
+
+**Content-Type**: `application/json`
+
+## 认证
+
+v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.enabled` + `auth.required`）。默认关闭（`auth.enabled=false`），开箱即用。详见 [DESIGN.md](./DESIGN.md#九v0_1_1-新增)。
+
+## 错误处理
+
+### 错误响应格式
+
+```json
+{
+  "error": "错误类型",
+  "detail": "详细错误信息",
+  "code": "错误代码"
+}
+```
+
+### HTTP 状态码
+
+| 状态码 | 说明 |
+|--------|------|
+| 200 | 成功 |
+| 201 | 创建成功 |
+| 400 | 请求参数错误 |
+| 404 | 资源不存在 |
+| 409 | 版本冲突（乐观锁） |
+| 422 | 参数校验失败 |
+| 500 | 内部服务器错误 |
+
+---
+
+## API 端点
+
+### 智能查询
+
+#### POST /api/v1/query
+
+根据用户意图智能匹配 Prompt、工具定义和 Assets。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| user_ask | string | 是 | 用户原始意图 |
+| types | string | 否 | Prompt 类型：role_play/tool/multimodal/assets |
+| subtypes | string | 否 | 子类型，如 document_writing、code_generation |
+| context | object | 否 | 任务执行上下文，含 job_id 和 step |
+| asset_subtypes | array | 否 | Assets 子类型过滤 |
+| assets_limit | integer | 否 | Assets 返回数量（默认 3） |
+| tool_subtypes | array | 否 | 工具子类型过滤：textcli/mcp/api/sdk |
+| tools_limit | integer | 否 | 工具返回数量（默认 5） |
+
+**请求示例**：
+
+```json
+{
+  "user_ask": "帮我写一份智能家居项目的商业计划书",
+  "types": "role_play",
+  "subtypes": "document_writing"
+}
+```
+
+```json
+{
+  "user_ask": "帮我写一份智能家居项目的商业计划书",
+  "subtypes": "document_writing",
+  "context": {"job_id": "sg-chain-001", "step": 1}
+}
+```
+
+```json
+{
+  "user_ask": "生成一副毕加索风格的人体骨架图",
+  "types": "multimodal",
+  "asset_subtypes": ["image_style", "image_pose"],
+  "assets_limit": 5
+}
+```
+
+```json
+{
+  "user_ask": "帮我计算圆的面积，半径是5",
+  "types": "tool"
+}
+```
+
+**匹配语义**：
+
+| 调用方式 | 行为 | 返回重点 |
+|----------|------|----------|
+| `{ "user_ask": "..." }` | 被动匹配 | Prompt + 相关 Assets + 相关 Tools |
+| `{ "user_ask": "...", "types": "tool" }` | 主动匹配 | 主要返回工具定义 |
+| `{ "user_ask": "...", "types": "assets" }` | 主动匹配 | 主要返回 Assets |
+| `{ "user_ask": "...", "types": "role_play" }` | 主动匹配 | 主要返回角色扮演 Prompt |
+
+**响应示例**：
+
+```json
+{
+  "primary_prompt": "你是一位资深的商业顾问和创业计划专家，擅长撰写专业的商业计划书...",
+  "candidates": [
+    "你是一位精通商务信函的助理...",
+    "你是一位擅长结构化写作的咨询师..."
+  ],
+  "matched_tags": ["商业", "计划书", "智能家居"],
+  "matched_skills_tags": ["financial_projection", "market_analysis"],
+  "user_ask": "帮我写一份智能家居项目的商业计划书",
+  "category": "role_play",
+  "subtype": "document_writing",
+  "compose_info": null,
+  "assets": [],
+  "tools": []
+}
+```
+
+```json
+{
+  "primary_prompt": "A high quality image of a cubist portrait...",
+  "candidates": ["..."],
+  "matched_tags": ["毕加索", "image_pose", "立体主义"],
+  "user_ask": "生成一副毕加索风格的人体骨架图",
+  "category": "multimodal",
+  "compose_info": {
+    "template_id": 42,
+    "template_name": "Cubism Generator",
+    "composed_by_llm": true
+  },
+  "assets": [
+    {
+      "id": 1,
+      "name": "picasso_style",
+      "name_cn": "毕加索风格",
+      "type": "assets",
+      "subtype": "image_style",
+      "described": "毕加索立体主义风格参考图",
+      "described_cn": "毕加索立体主义风格参考图",
+      "tags": ["毕加索", "picasso", "立体主义", "style"],
+      "url": "https://placeholder.example.com/style/picasso.png",
+      "icon": "https://placeholder.example.com/style/picasso_thumb.png",
+      "metadata": {"artist": "Pablo Picasso", "movement": "Cubism"},
+      "weight": 1.0,
+      "version": 1,
+      "score": 0.85
+    }
+  ]
+}
+```
+
+**响应字段说明**：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| primary_prompt | string | 主要推荐的 Prompt |
+| candidates | array | 候选 Prompt 列表 |
+| matched_tags | array | 匹配到的标签 |
+| matched_skills_tags | array | skills-tags 二级匹配结果 |
+| user_ask | string | 原始用户意图 |
+| category | string | 匹配到的类别 |
+| subtype | string | 匹配到的子类型 |
+| compose_info | object | 多模态整合信息（可选） |
+| assets | array | 匹配的 Assets 资源 |
+| tools | array | 匹配的工具资源（精简格式） |
+
+---
+
+### Prompt 管理
+
+#### GET /api/v1/prompts/{type}
+
+获取 Prompt 列表。
+
+**路径参数**：
+
+| 参数 | 说明 |
+|------|------|
+| type | Prompt 类型：role_play/tool/multimodal |
+
+**查询参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| tag | string | 否 | 标签过滤 |
+| subtypes | string | 否 | 子类型过滤 |
+| page | integer | 否 | 页码（默认 1） |
+| page_size | integer | 否 | 每页数量（默认 20） |
+
+**请求示例**：
+
+```
+GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
+```
+
+**响应示例**：
+
+```json
+{
+  "items": [
+    {
+      "id": 1,
+      "type": "role_play",
+      "tag": "商业,计划书",
+      "subtypes": "document_writing",
+      "name": "Business Plan Expert",
+      "name_cn": "商业计划书专家",
+      "described": "Professional business plan writer",
+      "described_cn": "专业商业计划书撰写助手",
+      "prompt": "你是一位专业的商业计划书撰写专家...",
+      "prompt_cn": "你是一位专业的商业计划书撰写专家...",
+      "user_ask": "Can you help me write a business plan?",
+      "user_ask_cn": "你能帮我写一份商业计划书吗？",
+      "skills_tags": "financial_projection,market_analysis",
+      "weight": 1.0,
+      "version": 1,
+      "is_fallback": 0,
+      "created_at": "2026-06-17T10:00:00",
+      "updated_at": "2026-06-17T10:00:00"
+    }
+  ],
+  "total": 15,
+  "page": 1,
+  "page_size": 10
+}
+```
+
+#### POST /api/v1/prompts/{type}
+
+创建 Prompt。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| tag | string | 是 | 逗号分隔的标签 |
+| subtypes | string | 否 | 子类型 |
+| name | string | 否 | 英文名 |
+| name_cn | string | 否 | 中文名 |
+| described | string | 否 | 英文简介 |
+| described_cn | string | 否 | 中文简介 |
+| prompt | string | 是 | 英文提示词正文 |
+| prompt_cn | string | 否 | 中文提示词 |
+| user_ask | string | 否 | 使用示例英文 |
+| user_ask_cn | string | 否 | 使用示例中文 |
+| skills_tags | string | 否 | 逗号分隔的 skills_tags（v0.3） |
+| weight | float | 否 | 权重（默认 1.0） |
+| is_fallback | integer | 否 | 是否为兜底 Prompt（默认 0） |
+
+**请求示例**：
+
+```json
+{
+  "tag": "商业,计划书",
+  "subtypes": "document_writing",
+  "name": "Business Plan Expert",
+  "name_cn": "商业计划书专家",
+  "prompt": "你是一位专业的商业计划书撰写专家...",
+  "prompt_cn": "你是一位专业的商业计划书撰写专家...",
+  "skills_tags": "financial_projection,market_analysis",
+  "weight": 1.0
+}
+```
+
+#### GET /api/v1/prompts/{type}/{id}
+
+获取单条 Prompt。
+
+#### PATCH /api/v1/prompts/{type}/{id}
+
+更新 Prompt（支持乐观锁）。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| expected_version | integer | 否 | 期望版本号 |
+| 其他字段 | - | 否 | 需要更新的字段 |
+
+#### DELETE /api/v1/prompts/{type}/{id}
+
+删除 Prompt。
+
+---
+
+### Skills Prompt 管理
+
+> skills_prompt 是独立于 Prompt 的**技能分片**，可被多条 Prompt 关联复用，通过 skills-tags 二级匹配精准组合。
+
+#### GET /api/v1/skills-prompt
+
+获取 Skills Prompt 列表。
+
+**查询参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| tag | string | 否 | 按 skills_tags 过滤 |
+| page | integer | 否 | 页码（默认 1） |
+| page_size | integer | 否 | 每页数量（默认 20） |
+
+**响应示例**：
+
+```json
+{
+  "items": [
+    {
+      "id": 1,
+      "key": "financial_projection",
+      "name_cn": "财务预测技能",
+      "name_en": "Financial Projection",
+      "content": "作为财务分析专家，你需要：\n1. 收入预测...",
+      "applicable_subtypes": "document_writing",
+      "tags": "financial_projection",
+      "weight": 1.0,
+      "version": 1,
+      "is_active": 1,
+      "created_at": "2026-07-01T10:00:00",
+      "updated_at": "2026-07-01T10:00:00"
+    }
+  ],
+  "total": 5,
+  "page": 1,
+  "page_size": 20
+}
+```
+
+#### POST /api/v1/skills-prompt
+
+创建 Skills Prompt。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| key | string | 是 | Skill 唯一标识（如 financial_projection） |
+| name_cn | string | 否 | 中文名称 |
+| name_en | string | 否 | 英文名称 |
+| content | string | 是 | 技能分片内容正文 |
+| applicable_subtypes | string | 否 | 适用子类型（逗号分隔） |
+| tags | string | 否 | 标签（逗号分隔） |
+| weight | float | 否 | 权重（默认 1.0） |
+
+#### GET /api/v1/skills-prompt/{id}
+
+获取单条 Skills Prompt。
+
+#### PATCH /api/v1/skills-prompt/{id}
+
+更新 Skills Prompt。
+
+#### DELETE /api/v1/skills-prompt/{id}
+
+删除 Skills Prompt。
+
+---
+
+### 标签管理
+
+#### GET /api/v1/tags
+
+获取标签列表。
+
+**查询参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| category | string | 否 | 类别过滤：role_play/tool/multimodal/assets |
+| subcategory | string | 否 | 子类别过滤 |
+
+**响应示例**：
+
+```json
+[
+  {
+    "id": 1,
+    "name": "商业",
+    "description": "商业相关，如商业计划、市场分析",
+    "category": "role_play",
+    "subcategory": null,
+    "synonyms": "商务,经营,企业",
+    "is_active": 1,
+    "created_at": "2026-06-17T10:00:00",
+    "updated_at": "2026-06-17T10:00:00"
+  }
+]
+```
+
+#### GET /api/v1/tags/{id_or_name}
+
+获取单个标签（name 优先）。
+
+#### POST /api/v1/tags
+
+创建标签。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| name | string | 是 | 标签名 |
+| description | string | 否 | 标签描述 |
+| category | string | 是 | 类别 |
+| subcategory | string | 否 | 子类别 |
+| synonyms | string | 否 | 逗号分隔的同义词 |
+
+#### PATCH /api/v1/tags/{id}
+
+更新标签。
+
+#### DELETE /api/v1/tags/{id}
+
+删除标签（软删除）。
+
+---
+
+### Assets 管理
+
+#### GET /api/v1/assets
+
+获取 Assets 列表。
+
+**查询参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| subtype | string | 否 | 子类型过滤：image_pose/image_depth/image_style |
+| page | integer | 否 | 页码（默认 1） |
+| page_size | integer | 否 | 每页数量（默认 20） |
+
+#### GET /api/v1/assets/{id}
+
+获取单条 Asset。
+
+#### POST /api/v1/assets
+
+创建 Asset。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| name | string | 是 | 资源名称 |
+| name_cn | string | 否 | 中文名称 |
+| subtype | string | 是 | 子类型：image_pose/image_depth/image_style |
+| described | string | 否 | 英文描述 |
+| described_cn | string | 否 | 中文描述 |
+| tags | array | 是 | 标签列表 |
+| url | string | 是 | 资源 URL |
+| icon | string | 否 | 图标/缩略图 URL |
+| metadata | object | 否 | 扩展元数据 |
+| weight | float | 否 | 权重（默认 1.0） |
+
+#### PATCH /api/v1/assets/{id}
+
+更新 Asset（支持乐观锁）。
+
+#### DELETE /api/v1/assets/{id}
+
+删除 Asset（软删除）。
+
+---
+
+### Tools 管理
+
+#### GET /api/v1/tools
+
+获取工具列表。
+
+**查询参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| subtype | string | 否 | 子类型过滤：textcli/mcp/api/sdk |
+| page | integer | 否 | 页码（默认 1） |
+| page_size | integer | 否 | 每页数量（默认 20） |
+
+#### GET /api/v1/tools/{id}
+
+获取单条工具。
+
+#### POST /api/v1/tools
+
+创建工具。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| name | string | 是 | 工具名称（唯一） |
+| name_cn | string | 否 | 中文名称 |
+| subtype | string | 是 | 子类型：textcli/mcp/api/sdk |
+| description | string | 否 | 英文描述 |
+| description_cn | string | 否 | 中文描述 |
+| definition | object | 是 | 工具定义 |
+| examples | array | 否 | 使用示例 |
+| tags | array | 是 | 标签列表 |
+| weight | float | 否 | 权重（默认 1.0） |
+
+**工具类型说明**：
+
+| subtype | definition 格式 | 说明 |
+|---------|-----------------|------|
+| textcli | `{"command": "AI:xxx;yyy,{param}"}` | text-cli 指令，精简格式 |
+| mcp | `{"type": "function", "function": {...}}` | MCP 工具，完整 JSON Schema |
+| api | `{"url": "...", "method": "POST", ...}` | HTTP API |
+| sdk | `{"module": "...", "method": "...", ...}` | SDK 调用 |
+
+#### PATCH /api/v1/tools/{id}
+
+更新工具（支持乐观锁）。
+
+#### DELETE /api/v1/tools/{id}
+
+删除工具（软删除）。
+
+---
+
+### Job 管理
+
+> Job 用于 synth-loop 与 strata-match 之间跨组件任务协同。Job ID 前缀 `sg-` 表示 synth-loop 发起，`sm-` 表示 strata-match 内部。
+
+#### GET /api/v1/jobs
+
+获取 Job 列表。
+
+**查询参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| source_type | string | 否 | 来源过滤：sg（Gateway）/ sm（strata-match） |
+| status | string | 否 | 状态过滤：active / closed |
+| page | integer | 否 | 页码（默认 1） |
+| page_size | integer | 否 | 每页数量（默认 20） |
+
+**响应示例**：
+
+```json
+{
+  "items": [
+    {
+      "id": "sg-chain-001",
+      "source_type": "gateway",
+      "status": "active",
+      "user_ask": "分析项目认证模块并生成报告",
+      "total_steps": 3,
+      "step_history": [
+        {"step": 1, "query": "分析认证模块", "result": "...", "matched_tags": ["安全", "认证"], "created_at": "2026-07-04T10:00:00"}
+      ],
+      "created_at": "2026-07-04T10:00:00",
+      "updated_at": "2026-07-04T10:01:00"
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "page_size": 20
+}
+```
+
+#### GET /api/v1/jobs/{job_id}
+
+获取单个 Job 详情。
+
+#### POST /api/v1/jobs
+
+创建 Job。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| id | string | 是 | Job ID（前缀 sg-/sm-） |
+| source_type | string | 是 | 来源：sg / sm |
+| total_steps | integer | 是 | 总步骤数 |
+| context | object | 否 | 任务上下文 |
+
+#### PATCH /api/v1/jobs/{job_id}
+
+更新 Job 状态。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| status | string | 否 | 状态：active / closed |
+
+#### POST /api/v1/jobs/{job_id}/close
+
+关闭 Job（快捷操作，等价于 `PATCH ... {status: "closed"}`）。
+
+---
+
+### 健康检查
+
+#### GET /health
+
+检查服务健康状态。
+
+**响应示例**：
+
+```json
+{
+  "status": "ok",
+  "service": "strata-match"
+}
+```
+
+---
+
+### 用户管理（v0_1_1 新增）
+
+#### GET /api/v1/users
+
+获取所有用户列表。
+
+#### POST /api/v1/users
+
+创建用户（内部使用，synth-loop 联动注册时调用）。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| id | string | 是 | 用户 ID，格式 `sm-{uuid}` |
+| display_name | string | 否 | 显示名称 |
+| enabled | boolean | 否 | 是否启用（默认 true） |
+
+**响应示例**：
+
+```json
+{
+  "id": "sm-550e8400-e29b-41d4",
+  "enabled": true,
+  "display_name": "测试用户"
+}
+```
+
+#### PUT /api/v1/users/{user_id}/enable
+
+启用用户。
+
+#### PUT /api/v1/users/{user_id}/disable
+
+禁用用户。
+
+#### DELETE /api/v1/users/{user_id}
+
+删除用户。
+
+---
+
+### 记忆管理（v0_1_1 新增）
+
+#### GET /api/v1/memories?user_id=sm-{uuid}
+
+查询用户所有记忆（synth-loop 调用）。
+
+**响应示例**：
+
+```json
+[
+  {
+    "id": "mem-abc123",
+    "user_id": "sm-550e8400",
+    "content": "用户偏好：简洁回答",
+    "tags": "preference",
+    "created_at": "2026-07-06T10:00:00"
+  }
+]
+```
+
+不存在的用户返回空数组 `[]`。
+
+#### POST /api/v1/memories
+
+创建记忆。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| user_id | string | 是 | 用户 ID |
+| content | string | 是 | 记忆内容 |
+| tags | string | 否 | 标签 |
+
+#### GET /api/v1/memories/{id}
+
+查询单条记忆。
+
+#### PATCH /api/v1/memories/{id}
+
+更新记忆内容。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| content | string | 是 | 新内容 |
+
+#### DELETE /api/v1/memories/{id}
+
+删除记忆。
+
+---
+
+### 数据摄取（v0_1_1 新增）
+
+#### POST /api/v1/ingest
+
+上传 JSONL 文件，逐行解析并批量写入 DB。按 key 做 UPSERT（同 key 更新而非新增）。
+
+**请求**：multipart/form-data，字段 `file`（.jsonl 文件）。
+
+**响应示例**：
+
+```json
+{
+  "job_id": "ingest-a1b2c3d4",
+  "total_lines": 3715,
+  "imported": 3715,
+  "failed": 0,
+  "errors": []
+}
+```
+
+---
+
+### 质量反馈（v0_1_1 新增）
+
+#### POST /api/v1/feedback
+
+非阻塞记录质量反馈。v0_1_1 仅记录，v0.2 分析。
+
+**请求参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| prompt_id | integer | 是 | 匹配到的 Prompt ID |
+| skills_used | array | 否 | 使用的 skills 列表 |
+| task_success | boolean | 是 | 任务是否成功 |
+| session_id | string | 否 | 关联的 session ID |
+
+**响应**：201 Created
+
+```json
+{
+  "id": "fb-a1b2c3d4",
+  "status": "recorded"
+}
+```
+
+---
+
+## 使用示例
+
+### Python 示例
+
+```python
+import httpx
+
+# 智能查询（含 skills-tags 二级匹配）
+response = httpx.post(
+    "http://localhost:13156/api/v1/query",
+    json={
+        "user_ask": "帮我写一份智能家居项目的商业计划书",
+        "types": "role_play",
+        "subtypes": "document_writing"
+    }
+)
+result = response.json()
+print(result["primary_prompt"])
+print(f"Skills tags: {result.get('matched_skills_tags', [])}")
+
+# 带任务上下文的查询（Gateway 任务链场景）
+response = httpx.post(
+    "http://localhost:13156/api/v1/query",
+    json={
+        "user_ask": "帮我写一份智能家居项目的商业计划书",
+        "subtypes": "document_writing",
+        "context": {"job_id": "sg-chain-001", "step": 1}
+    }
+)
+result = response.json()
+
+# 查询 Assets
+response = httpx.post(
+    "http://localhost:13156/api/v1/query",
+    json={
+        "user_ask": "生成毕加索风格的人体图",
+        "types": "assets",
+        "asset_subtypes": ["image_pose"]
+    }
+)
+result = response.json()
+for asset in result["assets"]:
+    print(f"{asset['name']}: {asset['url']}")
+
+# 查看 Job 状态
+response = httpx.get("http://localhost:13156/api/v1/jobs/sg-chain-001")
+job = response.json()
+print(f"Job {job['id']}: step {job['current_step']}/{job['total_steps']}")
+```
+
+### cURL 示例
+
+```bash
+# 智能查询
+curl -X POST http://localhost:13156/api/v1/query \
+  -H "Content-Type: application/json" \
+  -d '{"user_ask": "帮我写一份智能家居项目的商业计划书", "types": "role_play", "subtypes": "document_writing"}'
+
+# 查询 Assets
+curl -X POST http://localhost:13156/api/v1/query \
+  -H "Content-Type: application/json" \
+  -d '{"user_ask": "生成毕加索风格的人体图", "types": "assets", "asset_subtypes": ["image_pose"]}'
+
+# 获取 Assets 列表
+curl http://localhost:13156/api/v1/assets?subtype=image_pose
+
+# 获取 Skills Prompt 列表
+curl http://localhost:13156/api/v1/skills-prompt
+
+# 获取 Job 列表
+curl "http://localhost:13156/api/v1/jobs?status=active"
+
+# 健康检查
+curl http://localhost:13156/health
+```
+
+### JavaScript 示例
+
+```javascript
+// 智能查询（含 skills-tags）
+const response = await fetch('http://localhost:13156/api/v1/query', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    user_ask: '帮我写一份智能家居项目的商业计划书',
+    types: 'role_play',
+    subtypes: 'document_writing'
+  })
+});
+const result = await response.json();
+console.log(result.primary_prompt);
+console.log('Skills tags:', result.matched_skills_tags);
+```
+
+---
+
+## 最佳实践
+
+### 1. 请求优化
+
+- 使用 `subtypes` 缩小匹配范围，提高精度
+- 设置合理的 `assets_limit` / `tools_limit`，避免返回过多数据
+- 缓存频繁查询的结果
+
+### 2. 错误处理
+
+```python
+import httpx
+
+try:
+    response = httpx.post(
+        "http://localhost:13156/api/v1/query",
+        json={"user_ask": "帮我写一份智能家居项目的商业计划书"},
+        timeout=10.0
+    )
+    response.raise_for_status()
+    result = response.json()
+except httpx.HTTPStatusError as e:
+    print(f"HTTP 错误: {e.response.status_code}")
+    print(f"错误详情: {e.response.json()}")
+except httpx.RequestError as e:
+    print(f"请求错误: {e}")
+```
+
+### 3. Skills-tags 使用建议
+
+- **一级匹配**（tags）：粗筛，命中相关 Prompt
+- **二级匹配**（skills_tags → skills_prompt）：精筛，从 Prompt 关联的技能中 LLM 选出最相关的组合
+- 适合场景：Prompt 覆盖范围广但用户意图偏细分的场景（如"商业计划书"中的"财务预测"）
+
+---
+
+## 常见问题
+
+### Q: Assets 返回空数组？
+
+A: 可能原因：
+1. 用户意图不包含 Assets 相关标签
+2. Assets 表中没有匹配的数据
+3. `asset_subtypes` 过滤条件过严
+
+### Q: matched_skills_tags 返回空？
+
+A: 说明当前 Prompt 未配置 `skills_tags`，或 LLM 判定当前意图不需要技能分片增强。这是正常行为，不影响主 Prompt 返回。
+
+### Q: 如何提高匹配准确度？
+
+A: 建议：
+1. 完善标签体系，添加更多同义词
+2. 调整 Prompt 和 Assets 的权重
+3. 使用更具体的 `subtypes` 缩小匹配范围
+4. 为 Prompt 配置合适的 `skills_tags`
+
+### Q: 支持哪些 LLM？
+
+A: 支持 OpenAI API 兼容的所有 LLM（默认使用 DeepSeek），包括：
+- DeepSeek（`deepseek-v4-flash`）
+- OpenAI GPT-4/GPT-3.5
+- 本地部署的 LLM（如 Ollama）
+
+在 `config.yaml` 中配置 `llm.api_base` 和 `llm.api_key` 即可。也可通过环境变量 `DEEPSEEK_API_KEY` 注入。
+
+---
+
+*文档版本：v1.0*
+*更新时间：2026-07-06 | v0_1_1 新增端点*
