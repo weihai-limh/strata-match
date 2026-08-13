@@ -44,8 +44,7 @@ cors:
 auth:
   enabled: false       # 是否开启用户ID校验
   required: false      # 是否强制校验（仅 enabled=true 时生效）
-  exempt_paths:        # 豁免路径（synth-loop 内部调用不校验 user-id）
-    - "/api/v1/query"
+  exempt_paths:        # 豁免路径（_a：/api/v1/query 已移出——token 启用后校验）
     - "/api/v1/jobs"
     - "/api/v1/users"
     - "/api/v1/prompts"
@@ -54,3 +53,19 @@ auth:
     - "/api/v1/assets"
     - "/api/v1/tags"
     - "/health"
+
+# _a B 线：多 tc 聚合目录配置
+tc:
+  discovery: true       # B 线总开关（C1 主动拉取同引用）
+  cache_ttl: 60         # 聚合缓存 TTL（秒）
+  endpoints:            # 端点种子（初始化灌入 tc_endpoints，已存在跳过）
+    - kind: "runtime"
+      name: "home-service"
+      alias: "home-service"
+      url: "http://10.168.1.151/text-cli/cli"
+      bind_priority: 1
+    - kind: "endpoint"
+      name: "cloud-gw"
+      alias: "bd-map-official"
+      url: "https://tide.agentbot.space/text-cli/cli"
+      bind_priority: 2

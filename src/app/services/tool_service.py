@@ -118,6 +118,10 @@ class ToolService:
                 weight=tool_dict.get("weight", 1.0),
                 version=tool_dict.get("version", 1),
                 is_active=tool_dict.get("is_active", 1),
+                usage=tool_dict.get("usage"),
+                endpoint_alias=tool_dict.get("endpoint_alias"),
+                estimated_time=tool_dict.get("estimated_time"),
+                is_async=False,
                 created_at=tool_dict["created_at"],
                 updated_at=tool_dict["updated_at"],
                 score=score
@@ -636,7 +640,10 @@ class ToolService:
             tags=tool.tags,
             weight=tool.weight,
             score=getattr(tool, 'score', 0.0),
-            usage=getattr(tool, 'usage', None)
+            usage=getattr(tool, 'usage', None),
+            endpoint_alias=getattr(tool, 'endpoint_alias', None),
+            estimated_time=getattr(tool, 'estimated_time', None),
+            is_async=bool(getattr(tool, 'is_async', False))
         )
     
     async def find_tools_by_tags_compact(
@@ -647,20 +654,69 @@ class ToolService:
     ) -> List[ToolCompactResponse]:
         """
         根据标签匹配工具（返回精简格式）
-        
+
         Args:
             tags: 匹配的标签列表
             subtypes: 工具子类型过滤
             limit: 返回数量限制
-        
+
         Returns:
             匹配的工具列表（精简格式），按得分排序
         """
         # 获取完整工具列表
         tools = await self.find_tools_by_tags(tags, subtypes, limit)
-        
+
+        # _a B4：聚合发现值（tc_directives）优先——覆盖 usage/endpoint_alias/estimated_time
+        aggregated = await self._merge_aggregated_tools(tools)
+
         # 转换为精简格式
-        return [self._to_compact_response(tool) for tool in tools]
+        return [self._to_compact_response(tool) for tool in aggregated]
+
+    async def _merge_aggregated_tools(self, tools: List[ToolResponse]) -> List[ToolResponse]:
+        """_a B4：从 tc_directives 聚合行覆盖工具元数据（usage 聚合优先 / alias / estimated_time / is_async）"""
+        if not tools:
+            return tools
+
+        from app.config import settings
+        if not settings.tc.discovery:
+            return tools  # B 线休眠 → 本地副本（V0.1.2 行为）
+
+        from app.database import get_db
+        db = await get_db()
+        # 缓存：domain;action 前缀 → tc_directives 行（is_available=1）
+        directives_by_usage = {}
+        cursor = await db.execute(
+            "SELECT usage, usage_zh, description, endpoint_alias, estimated_time, is_async "
+            "FROM tc_directives WHERE is_available = 1"
+        )
+        for row in await cursor.fetchall():
+            usage_key = (row["usage"] or "").split(",")[0].strip()
+            if usage_key:
+                directives_by_usage[usage_key] = dict(row)
+
+        result = []
+        for tool in tools:
+            # 从工具的 usage/command 提取 domain;action 前缀
+            usage = getattr(tool, "usage", None) or ""
+            if not usage:
+                command = (tool.definition or {}).get("command", "") if tool.subtype == "textcli" else ""
+                usage = command
+                for prefix in ("AI:", "指令:"):
+                    if usage.startswith(prefix):
+                        usage = usage[len(prefix):]
+                        break
+            # 匹配 domain;action 前缀
+            usage_key = usage.split(",")[0].strip()
+            agg = directives_by_usage.get(usage_key)
+
+            if agg:
+                # 聚合优先：usage/endpoint_alias/estimated_time/is_async 覆盖
+                tool.usage = agg.get("usage") or tool.usage
+                tool.endpoint_alias = agg.get("endpoint_alias") or tool.endpoint_alias
+                tool.estimated_time = agg.get("estimated_time") or tool.estimated_time
+                tool.is_async = bool(agg.get("is_async"))
+            result.append(tool)
+        return result
 
 
 # 创建全局服务实例

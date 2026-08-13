@@ -160,6 +160,15 @@ class ToolCompactResponse(BaseModel):
     weight: float = 1.0
     score: float = 0.0
     usage: Optional[str] = Field(None, description="V0.1.2: domain;action 规范工具标识")
+    endpoint_alias: Optional[str] = Field(None, description="_a: 逻辑端点名（tc_endpoints.alias，可选路由增强）")
+    estimated_time: Optional[str] = Field(None, description="_a: 耗时预估（可选，缺失静默跳过）")
+    is_async: bool = Field(False, description="_a: 异步属性标记（tc_directives.is_async，ToolTaskRef 载体）")
+
+
+class ToolTaskRef(BaseModel):
+    """_a: 工具异步属性引用（C2，仅表达"工具是异步的"元信息——不触发编排）"""
+    task_id: str        # 异步任务标识
+    poll_url: str       # 轮询端点
 
 
 class QueryResponse(BaseModel):
@@ -174,6 +183,7 @@ class QueryResponse(BaseModel):
     compose_info: Optional[ComposeInfo] = Field(None, description="多模态整合信息")
     assets: List[AssetResponse] = Field(default_factory=list, description="匹配的Assets资源")
     tools: List[ToolCompactResponse] = Field(default_factory=list, description="匹配的工具资源")
+    tool_tasks: Optional[List[ToolTaskRef]] = Field(None, description="_a: 异步工具引用（默认 None，仅表达异步属性）")
 
 
 class TagBase(BaseModel):
@@ -309,6 +319,10 @@ class ToolResponse(BaseModel):
     version: int = 1
     is_active: int = 1
     usage: Optional[str] = Field(None, description="V0.1.2: domain;action 规范工具标识")
+    endpoint_alias: Optional[str] = Field(None, description="_a: 逻辑端点名（tc_endpoints.alias，可选路由增强）")
+    estimated_time: Optional[str] = Field(None, description="_a: 耗时预估（可选，缺失静默跳过）")
+    is_async: bool = Field(False, description="_a: 异步属性标记（tc_directives.is_async）")
+    score: float = Field(0.0, description="匹配得分（Jaccard）")
     created_at: datetime
     updated_at: datetime
 

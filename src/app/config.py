@@ -75,14 +75,30 @@ class CORSSettings(BaseSettings):
 
 
 class AuthSettings(BaseSettings):
-    """v0_1_1: 用户认证配置"""
+    """v0_1_1: 用户认证配置（_a: query 移出豁免——token 启用后校验）"""
     enabled: bool = False
     required: bool = False
     exempt_paths: List[str] = [
-        "/api/v1/query", "/api/v1/jobs", "/api/v1/users",
+        "/api/v1/jobs", "/api/v1/users",
         "/api/v1/prompts", "/api/v1/skills-prompt", "/api/v1/tools",
         "/api/v1/assets", "/api/v1/tags", "/health",
     ]
+
+
+class TCEndpointSeed(BaseSettings):
+    """_a B 线：tc 端点种子"""
+    kind: str = "runtime"
+    name: str = ""
+    alias: str = ""
+    url: str = ""
+    bind_priority: int = 0
+
+
+class TCSettings(BaseSettings):
+    """_a B 线：多 tc 聚合目录配置"""
+    endpoints: List[TCEndpointSeed] = []
+    discovery: bool = False      # B 线总开关（C1 主动拉取同引用）
+    cache_ttl: int = 60          # 聚合缓存 TTL（秒），yaml 可配
 
 
 class Settings(BaseSettings):
@@ -95,6 +111,7 @@ class Settings(BaseSettings):
     logging: LoggingSettings = LoggingSettings()
     cors: CORSSettings = CORSSettings()
     auth: AuthSettings = AuthSettings()
+    tc: TCSettings = TCSettings()
 
     class Config:
         env_prefix = "STRATA_MATCH_"

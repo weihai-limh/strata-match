@@ -15,22 +15,31 @@ from app.config import settings
 logger = structlog.get_logger()
 
 
+# _a 升级：支持 {word} 与 {a.b.c} 点路径与 {a[0]} 数组索引（平面键语义，调用方展平）
+_VAR_RE = re.compile(r"\{([A-Za-z_][\w\.\[\]]*)\}")
+
+
 def fill_template(template: str, slots: dict) -> str:
     """
-    V0.1.2: 多槽位正则模板引擎。
-    {key} → slots[key]；未匹配 slot 留空字符串，不抛错。
+    V0.1.2_a: 多槽位正则模板引擎（平面键语义）。
+    {key} / {a.b.c} / {a[0]} → slots[捕获键]（引擎不做递归解析，调用方展平）；
+    未匹配 slot 留空字符串 + WARNING，不抛错。
 
     Args:
         template: 含 {key} 占位符的模板字符串
-        slots: 键值对字典
+        slots: 键值对字典（平面键）
 
     Returns:
         填充后的字符串
     """
     def _replacer(m):
-        val = slots.get(m.group(1))
-        return "" if val is None else str(val)
-    return re.sub(r"\{(\w+)\}", _replacer, template)
+        key = m.group(1)
+        val = slots.get(key)
+        if val is None:
+            logger.warning("fill_template 未匹配占位符", key=key)
+            return ""
+        return str(val)
+    return _VAR_RE.sub(_replacer, template)
 
 
 class LLMService:

@@ -162,7 +162,8 @@ class MatchService:
             category=best_match["type"],
             compose_info=None,
             assets=assets,
-            tools=tools
+            tools=tools,
+            tool_tasks=self._build_tool_tasks(tools)
         )
     
     async def _find_matching_tools(
@@ -190,6 +191,40 @@ class MatchService:
             subtypes=tool_subtypes,
             limit=tools_limit
         )
+
+    def _build_tool_tasks(self, tools: List[ToolCompactResponse]) -> Optional[List[dict]]:
+        """_a C2：从 is_async 标记的工具生成 ToolTaskRef（仅表达异步属性，不触发编排）"""
+        refs = []
+        for tool in tools:
+            if getattr(tool, "is_async", False):
+                refs.append({
+                    "task_id": f"{tool.name}-pending",
+                    "poll_url": f"/text-cli/tasks/{{task_id}}",
+                })
+        return refs if refs else None
+
+    async def _auto_inject_aggregated_tools(
+        self,
+        matched_tags: List[str],
+        tool_subtypes: Optional[List[str]] = None,
+        top_n: int = 200,
+    ) -> List[str]:
+        """_a C1：自动注入聚合工具相关子集（domain;action 列表）。
+
+        - 复用 matched_tags 关联 tc_directives 工具（与 tools[] 推荐口径一致）
+        - Top-N 上限（防几万行注入 LLM 提示词 token 爆炸）
+        - 自动注入失败 → 回退空清单，不阻塞策略生成
+        """
+        try:
+            tools = await self._find_matching_tools(
+                tags=matched_tags,
+                tool_subtypes=tool_subtypes,
+                tools_limit=top_n,
+            )
+            return [t.usage for t in tools if t.usage]
+        except Exception as e:
+            logger.warning("C1 自动注入聚合工具失败，回退空清单", error=str(e))
+            return []
     
     async def _handle_tools_only_query(
         self,
@@ -245,7 +280,8 @@ class MatchService:
             category="tool",
             compose_info=None,
             assets=[],
-            tools=tools
+            tools=tools,
+            tool_tasks=self._build_tool_tasks(tools)
         )
     
     async def _find_matching_assets(
@@ -392,6 +428,17 @@ class MatchService:
                 if enhanced_result:
                     matched_skills_tags = enhanced_result["skills_tags"]
             
+            # Step 3.5: available_tools 解析（_a C1 双来源）
+            #   - 调用方显式传 → 以调用方为准（覆盖）
+            #   - 未传（None）且 tc.discovery=true → 自动注入聚合工具相关子集（Top-N 200）
+            #   - 未传且 tc.discovery=false → 空（同 V0.1.2）
+            available_tools = request.available_tools
+            if available_tools is None and settings.tc.discovery:
+                available_tools = await self._auto_inject_aggregated_tools(
+                    matched_tags, tool_subtypes=request.tool_subtypes, top_n=200
+                )
+            available_tools = available_tools or []
+
             # Step 4: fill_template + LLM 生成策略
             filled = fill_template(PHASE_STRATEGY_TEMPLATE, {
                 "phase_name": phase.name or "",
@@ -399,7 +446,7 @@ class MatchService:
                 "phase_mode": phase.mode or "",
                 "phase_gates": json.dumps(phase.gates) if phase.gates else "",
                 "user_ask": user_ask,
-                "available_tools": ", ".join(request.available_tools or []),
+                "available_tools": ", ".join(available_tools),
                 "best_match_prompt": best_match.get("prompt", "")
             })
             
@@ -456,7 +503,8 @@ class MatchService:
                     composed_by_llm=True
                 ),
                 assets=assets,
-                tools=tools
+                tools=tools,
+                tool_tasks=self._build_tool_tasks(tools)
             )
             
         except Exception as e:

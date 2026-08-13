@@ -1,6 +1,8 @@
 # Runtime data
 src/data/
 *.db
+*.db-shm
+*.db-wal
 
 # Python
 __pycache__/

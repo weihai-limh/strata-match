@@ -349,7 +349,74 @@ async def init_db():
     await db.execute("CREATE INDEX IF NOT EXISTS idx_tools_is_active ON tools(is_active)")
     await db.execute("CREATE INDEX IF NOT EXISTS idx_tool_tags_tool_id ON tool_tags(tool_id)")
     await db.execute("CREATE INDEX IF NOT EXISTS idx_tool_tags_tag_id ON tool_tags(tag_id)")
-    
+
+    # _a: tools 表 usage 列迁移（幂等 ALTER + textcli 工具回填 definition.command 为 usage）
+    await _add_column_if_not_exists(db, "tools", "usage", "TEXT")
+    cursor = await db.execute(
+        "SELECT id, definition FROM tools WHERE subtype='textcli' AND usage IS NULL"
+    )
+    rows = await cursor.fetchall()
+    for row in rows:
+        try:
+            import json
+            definition = json.loads(row["definition"]) if row["definition"] else {}
+            command = definition.get("command", "")
+            # usage 契约：domain;action 纯净格式（无 AI:/指令: 前缀）
+            usage = command
+            for prefix in ("AI:", "指令:"):
+                if usage.startswith(prefix):
+                    usage = usage[len(prefix):]
+                    break
+            if usage:
+                await db.execute(
+                    "UPDATE tools SET usage = ? WHERE id = ?", (usage, row["id"])
+                )
+        except Exception:
+            pass
+    if rows:
+        logger.info("tools.usage 回填完成（subtype=textcli，从 definition.command）")
+
+    # _a B 线：tc_endpoints（凭证代理层）+ tc_directives（唯一执行绑定层）
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS tc_endpoints (
+            id              TEXT PRIMARY KEY,
+            kind            TEXT NOT NULL,      -- runtime(直连 Service) | endpoint(集成网关)
+            name            TEXT NOT NULL UNIQUE, -- 唯一物理名
+            alias           TEXT NOT NULL,      -- 逻辑端点别名（同一供应商多 url 行共享）
+            url             TEXT NOT NULL,      -- 物理端点 URL
+            service_token   TEXT DEFAULT '',    -- 预留字段，默认空（_a 休眠，不注入）
+            access_token    TEXT DEFAULT '',    -- 预留字段，默认空（同上）
+            st_prefix       TEXT DEFAULT '',    -- sm 内部前缀识别，不解析语义
+            bind_priority   INTEGER DEFAULT 0,  -- 同名冲突绑定优先级（大者胜出）
+            is_active       INTEGER DEFAULT 1,  -- 启停控制
+            created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS tc_directives (
+            id              TEXT PRIMARY KEY,
+            domain          TEXT NOT NULL,      -- 包名即 domain 前缀（bd-map/gd-map/weather）
+            action          TEXT NOT NULL,      -- 动作名
+            usage           TEXT NOT NULL,      -- domain;action[,params] 规范标识（无 AI:）
+            usage_zh        TEXT DEFAULT '',    -- 中文等价写法（天气;查询,<城市>）
+            description     TEXT DEFAULT '',
+            description_zh  TEXT DEFAULT '',
+            params          TEXT DEFAULT '',    -- 参数模板
+            params_desc     TEXT DEFAULT '',
+            outputs         TEXT DEFAULT '',
+            estimated_time  TEXT DEFAULT '',    -- 耗时预估（schema 透传，tools[] estimated_time 载体）
+            is_async        INTEGER DEFAULT 0,  -- 异步属性标记（schema 提取，ToolTaskRef 数据载体）
+            endpoint_alias  TEXT NOT NULL,      -- FK→tc_endpoints.alias（逻辑端点名，非物理 id/url）
+            runtime         TEXT DEFAULT '',    -- 运行时标识
+            is_available    INTEGER DEFAULT 1,  -- 后端不可达置 0
+            last_synced_at  TIMESTAMP,
+            UNIQUE(domain, action)              -- 弱统一：一动作一执行
+        )
+    """)
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_tc_directives_alias ON tc_directives(endpoint_alias)")
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_tc_directives_available ON tc_directives(is_available)")
+
     # skills_prompt 表索引
     await db.execute("CREATE INDEX IF NOT EXISTS idx_skills_prompt_key ON skills_prompt(key)")
     await db.execute("CREATE INDEX IF NOT EXISTS idx_skills_prompt_tags ON skills_prompt(tags)")
@@ -364,8 +431,51 @@ async def init_db():
     
     # 插入初始数据
     await insert_initial_data(db)
-    
+
+    # _a B 线：tc 端点种子灌入（幂等，独立于初始数据——生产库已有数据也应灌入）
+    await seed_tc_endpoints(db)
+
+    # _a P4: tokens 表（统一请求 token 层——sha256 hash 过渡态 + scope 分层 + 预留列）
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS tokens (
+            id            TEXT PRIMARY KEY,      -- token 记录 ID（非 token 本身）
+            token_hash    TEXT NOT NULL,         -- sha256(token)（过渡态）
+            service       TEXT NOT NULL,         -- sl | sm（结构统一，预留未来统一表/管理服务）
+            scope         TEXT NOT NULL,         -- user | service | admin（权限分层）
+            user_id       TEXT,                  -- 关联用户（scope=user 时）
+            display_name  TEXT DEFAULT '',
+            expires_at    TIMESTAMP,             -- 预留过期（未来启用，NULL=永不过期）
+            revoked_at    TIMESTAMP,             -- 预留撤销（未来启用，NULL=有效）
+            created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_tokens_hash ON tokens(token_hash)")
+
     logger.info("数据库初始化完成")
+
+
+async def seed_tc_endpoints(db: aiosqlite.Connection):
+    """_a B 线：从 config.yaml tc.endpoints 灌入 tc_endpoints（幂等，已存在跳过）。
+
+    管理面形态（R6）：直接改 DB / 配置种子，无管理 API——与 sl 运行时表管理 API 不对称是刻意的。
+    """
+    from app.config import settings
+
+    for ep in settings.tc.endpoints:
+        cursor = await db.execute("SELECT id FROM tc_endpoints WHERE name = ?", (ep.name,))
+        row = await cursor.fetchone()
+        if row:
+            continue  # 已存在，跳过（幂等）
+        import uuid
+        await db.execute(
+            """INSERT INTO tc_endpoints
+               (id, kind, name, alias, url, bind_priority, is_active)
+               VALUES (?, ?, ?, ?, ?, ?, 1)""",
+            (str(uuid.uuid4()), ep.kind, ep.name, ep.alias, ep.url, ep.bind_priority),
+        )
+        logger.info("tc 端点种子灌入", name=ep.name, alias=ep.alias)
+    await db.commit()
 
 
 async def insert_initial_data(db: aiosqlite.Connection):
