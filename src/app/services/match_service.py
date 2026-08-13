@@ -9,13 +9,34 @@ from typing import List, Optional
 import structlog
 
 from app.database import get_db
-from app.models.schemas import QueryResponse, ComposeInfo, AssetResponse, ToolCompactResponse
-from app.services.llm_service import llm_service
+from app.models.schemas import QueryResponse, ComposeInfo, AssetResponse, ToolCompactResponse, QueryRequest
+from app.services.llm_service import llm_service, fill_template
 from app.services.asset_service import asset_service
 from app.services.tool_service import tool_service
 from app.config import settings
 
 logger = structlog.get_logger()
+
+# V0.1.2: 相位策略生成提示词模板
+PHASE_STRATEGY_TEMPLATE = """You are a strategy generator. Based on the following information, generate a System Prompt suitable for the current work phase.
+
+[Current Phase]
+Name: {phase_name}
+Description: {phase_description}
+Mode: {phase_mode}
+Gates: {phase_gates}
+
+[User Intent] {user_ask}
+[Available Tools] {available_tools}
+[Reference Prior] {best_match_prompt}
+
+Generate a directly usable System Prompt that includes:
+1. Role definition and current phase objective
+2. Step breakdown (coordinated with gate conditions)
+3. Guidance on using available tools
+4. Output format requirements
+
+Reply in the same language as the user's request."""
 
 
 class MatchService:
@@ -307,6 +328,148 @@ class MatchService:
             compose_info=None,
             assets=assets
         )
+    
+    async def query_with_phase(self, request: QueryRequest) -> QueryResponse:
+        """
+        V0.1.2: 相位驱动的动态策略生成。
+        
+        流程: tag → skills → find_best_prompt → fill_template → LLM 生成策略
+        
+        Args:
+            request: 完整查询请求（含 phase 信息）
+        
+        Returns:
+            查询响应（composed_by_llm=true）
+        """
+        phase = request.phase
+        user_ask = request.user_ask
+        
+        # 模糊相位兜底：description 过短 → 回退检索路径
+        if not phase.description or len(phase.description) < 10:
+            logger.info("相位描述过短，回退检索路径",
+                         description_len=len(phase.description or ""))
+            return await self.find_best_prompt(
+                user_ask=user_ask,
+                prompt_type=request.types.value if request.types else None,
+                subtypes=request.subtypes,
+                asset_subtypes=request.asset_subtypes,
+                assets_limit=request.assets_limit,
+                tool_subtypes=request.tool_subtypes,
+                tools_limit=request.tools_limit
+            )
+        
+        try:
+            # Step 1: 标签化（同现有流程）
+            tags = await self._get_tags(
+                request.types.value if request.types else None,
+                request.subtypes
+            )
+            matched_tags = await llm_service.tag_user_intent(user_ask, tags)
+            
+            if not matched_tags:
+                return await self._get_fallback_response(user_ask, request.types.value if request.types else None)
+            
+            # Step 2: 查找最佳匹配 Prompt
+            candidates = await self._find_matching_prompts(
+                tags=matched_tags,
+                prompt_type=request.types.value if request.types else None,
+                subtypes=request.subtypes
+            )
+            
+            if not candidates:
+                return await self._get_fallback_response(user_ask, request.types.value if request.types else None)
+            
+            best_match = candidates[0]
+            
+            # Step 3: Skills 二级匹配
+            matched_skills_tags = []
+            if best_match.get("skills_tags"):
+                enhanced_result = await self._apply_skills_enhancement(
+                    user_ask=user_ask,
+                    candidates=candidates,
+                    best_match=best_match
+                )
+                if enhanced_result:
+                    matched_skills_tags = enhanced_result["skills_tags"]
+            
+            # Step 4: fill_template + LLM 生成策略
+            filled = fill_template(PHASE_STRATEGY_TEMPLATE, {
+                "phase_name": phase.name or "",
+                "phase_description": phase.description or "",
+                "phase_mode": phase.mode or "",
+                "phase_gates": json.dumps(phase.gates) if phase.gates else "",
+                "user_ask": user_ask,
+                "available_tools": ", ".join(request.available_tools or []),
+                "best_match_prompt": best_match.get("prompt", "")
+            })
+            
+            # Step 5: LLM 生成策略
+            strategy_prompt = await llm_service._call_llm(
+                model=settings.llm.compose_model,
+                messages=[
+                    {"role": "user", "content": filled}
+                ],
+                max_tokens=1000,
+                temperature=0.7
+            )
+            
+            if not strategy_prompt:
+                logger.warning("相位策略LLM生成失败，回退检索路径")
+                return await self.find_best_prompt(
+                    user_ask=user_ask,
+                    prompt_type=request.types.value if request.types else None,
+                    subtypes=request.subtypes,
+                    asset_subtypes=request.asset_subtypes,
+                    assets_limit=request.assets_limit,
+                    tool_subtypes=request.tool_subtypes,
+                    tools_limit=request.tools_limit
+                )
+            
+            # 匹配 Assets / Tools
+            assets = await self._find_matching_assets(
+                tags=matched_tags,
+                asset_subtypes=request.asset_subtypes,
+                assets_limit=request.assets_limit
+            )
+            tools = await self._find_matching_tools(
+                tags=matched_tags,
+                tool_subtypes=request.tool_subtypes,
+                tools_limit=request.tools_limit
+            )
+            
+            logger.info("相位策略生成完成",
+                         phase_name=phase.name,
+                         description_len=len(phase.description),
+                         strategy_len=len(strategy_prompt))
+            
+            return QueryResponse(
+                primary_prompt=strategy_prompt,
+                candidates=[c["prompt"] for c in candidates[1:]],
+                matched_tags=matched_tags,
+                matched_skills_tags=matched_skills_tags,
+                subtype=best_match.get("subtypes"),
+                user_ask=user_ask,
+                category=best_match["type"],
+                compose_info=ComposeInfo(
+                    template_id=None,
+                    template_name=None,
+                    composed_by_llm=True
+                ),
+                assets=assets,
+                tools=tools
+            )
+            
+        except Exception as e:
+            logger.error("相位策略生成异常，回退检索路径", error=str(e))
+            return await self.find_best_prompt(
+                user_ask=user_ask,
+                prompt_type=request.types.value if request.types else None,
+                subtypes=request.subtypes,
+                asset_subtypes=request.asset_subtypes,
+                assets_limit=request.assets_limit,
+                tool_subtypes=request.tool_subtypes,
+                tools_limit=request.tools_limit
+            )
     
     async def _get_tags(
         self,

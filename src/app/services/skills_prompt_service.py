@@ -69,7 +69,7 @@ class SkillsPromptService:
             return None
 
         if data.expected_version is not None and existing.version != data.expected_version:
-            raise ValueError(f"版本冲突：期望 {data.expected_version}，实际 {existing.version}")
+            raise ValueError(f"Version conflict: expected {data.expected_version}, actual {existing.version}")
 
         fields = []
         params = []

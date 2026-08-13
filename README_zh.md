@@ -1,5 +1,7 @@
 # strata-match
 
+> **版本标记**：当前文档内容基于 `v0.1.1` 验收完成的场景进行表述。当前阶段：`0.1.1 → 0.1.2`。
+
 **策略供应引擎** — 标签匹配 + LLM 精选 + 自动摄取 + 用户记忆 + 质量反馈
 
 > 一个 `POST /api/v1/query` —— 自动匹配最优 Prompt + 技能分片 + 工具 + 素材。不用手写策略。
@@ -11,7 +13,7 @@
 ## ⚡ 30 秒看到效果
 
 ```bash
-pip install -r requirements.txt
+pip install -r src/requirements.txt
 PYTHONPATH=src python -m app.main
 
 # 意图匹配查询
@@ -40,7 +42,7 @@ strata-match 是一个**策略供应引擎**——根据用户意图自动匹配
 
 | 痛点 | 你的感受 |
 |------|---------|
-| **5000+ 策略维护不动** | 不可能手动为每个意图维护 Prompt |
+| **大规模策略维护不动** | 不可能手动为每个意图维护 Prompt |
 | **技能碎片散落在 Prompt 里** | 每个 Prompt 自己写一遍"财务分析能力"——重复 |
 | **没有统一查询入口** | 每个服务自己实现一套匹配逻辑 |
 | **策略资产用久了就过期** | 没有反馈环来优化匹配质量 |
@@ -54,7 +56,7 @@ strata-match 是一个**策略供应引擎**——根据用户意图自动匹配
 ### 1️⃣ 快速通道
 
 ```bash
-pip install -r requirements.txt
+pip install -r src/requirements.txt
 PYTHONPATH=src python -m app.main
 # 服务运行在 http://localhost:13156
 ```
@@ -66,6 +68,15 @@ curl -X POST http://localhost:13156/api/v1/query \
   -H "Content-Type: application/json" \
   -d '{"user_ask":"设计用户认证模块","subtypes":"code_generation"}'
 # → 返回专家 Prompt + 相关技能分片 + 工具
+```
+
+> v0.1.2 新增相位驱动模式：传入 `phase` 字段 → LLM 理解相位语义 → 动态生成该相位的专属策略，不依赖预制模板。
+
+```bash
+# 相位感知查询（v0.1.2）
+curl -X POST http://localhost:13156/api/v1/query \
+  -H "Content-Type: application/json" \
+  -d '{"user_ask":"做一期AI科普视频","phase":{"name":"脚本","description":"撰写完整视频脚本，含口播文案、画面描述、转场标记"}}'
 ```
 
 ### 3️⃣ 管理资源
@@ -82,11 +93,12 @@ curl http://localhost:13156/health
 | 结果 | 为什么 |
 |------|--------|
 | **一个入口获取全套策略** | 一个 `POST /api/v1/query` 同时拿到 Prompt + 技能 + 工具 + 素材 |
-| **5000+ 策略自动匹配** | LLM 标签化 + 二级匹配，不需要手写 if-else |
+| **策略自动匹配** | LLM 标签化 + 二级匹配，不需要手写 if-else |
+| **相位自适应（v0.1.2）** | 传入相位描述 → LLM 理解语义 → 动态生成该相位的专属策略，不再依赖预制模板 |
 | **技能分片跨 Prompt 复用** | skills_prompt 独立表，一条 skill 可被多条 Prompt 引用 |
 | **自动摄取替代手动维护** | JSONL 预处理 + 管理页面上传，UPSERT 幂等入库 |
 | **反馈驱动持续改进** | quality feedback 记录，v0.2 分析优化匹配 |
-| **独立可服务** | 不绑定 synth-loop，任何 HTTP 客户端都可调用 |
+| **独立可服务** | 不绑定 synth-loop，���何 HTTP 客户端都可调用 |
 
 ---
 
@@ -153,10 +165,11 @@ strata-match/
 | 版本 | 验收标准 | 状态 |
 |------|---------|:----:|
 | v0.1 | skills-tags 二级匹配 + subtype 分类 + Job 协同 | ✅ 已发布 |
-| v0_1_1 | 自动摄取 + 用户认证 + 记忆 + 质量反馈 | ✅ 已发布 |
+| v0.1.1 | 自动摄取 + 用户认证 + 记忆 + 质量反馈 | ✅ 已发布 |
+| v0.1.2 | 相位驱动动态策略 + 四项目契约对齐 + 测试基建 | 🔧 代码完成，待联调 |
 | v0.2（规划） | 质量反馈分析 + 路由准确率可观测 | ⏳ |
 
-**诚实地说**：单人项目（bus factor=1），零外部用户。策略资产独立分发，不进 repo。
+**诚实地说**：单人项目（bus factor=1），零外部用户。项目是策略引擎骨架——部署时不附带策略资产，策略内容由部署者自行管理。
 
 ## 参与
 
@@ -165,10 +178,22 @@ strata-match/
 | 快速上手 | 看上面的「三步开始用」 |
 | 了解架构 | [docs/design_zh.md](docs/design_zh.md) |
 
+## 四件套
+
+每个项目都可以单独部署、单独提供价值。它们原生解耦——
+只在管道场景中组合，且 synth-loop 在 strata-match / text-cli 不可用时自动降级运行。
+
+| 项��� | 独立做什么 | 在管道中的角色 |
+|------|-----------|---------------|
+| [text-cli](https://github.com/weihai-limh/text-cli) | 分布式指令执行——`AI:域;动作` 协议，10 个工具包随运行时附带，A0-A9 渐进式部署 | 执行引擎——计划编译器输出 path JSON → `--async` 异步委托 |
+| strata-match | 策略供应——`POST /api/v1/query` 返回 Prompt+技能+工具，相位驱动动态策略生成（v0.1.2） | 策略供应——每相位动态匹配最优 Prompt + 技能分片 |
+| [synth-loop](https://github.com/weihai-limh/synth-loop) | LLM 编排——OpenAI/Anthropic 兼容端点，分形路由+任务链+多相位管道（v0.1.2） | 管道大脑——PipelineSession + 计划编译器 + 三闸推进 |
+| [drive-magic](https://github.com/weihai-limh/drive-magic) | 融合镜像——一条 docker 命令拉起全栈，Web 管理面+六媒介触达，Chrome 插件管道仪表盘（v0.1.1） | 管道界面——相位进度条、路径编辑器、制品预览 |
+
 ## 许可证
 
 | 代码目录 | 协议 | 说明 |
 |----------|------|------|
 | `src/app/` | Apache 2.0 | 核心匹配引擎，自由使用 |
 
-策略资产独立分发，遵循商业授权，不进此 repo。
+策略资产由部署者自行管理，不进此 repo。

@@ -30,6 +30,15 @@ class PromptSubtype(str, Enum):
     GENERAL_QA = "general_qa"
 
 
+class PhaseRequest(BaseModel):
+    """V0.1.2: 工作流相位请求模型"""
+    index: Optional[int] = None
+    name: Optional[str] = None
+    description: Optional[str] = None
+    mode: Optional[str] = None
+    gates: Optional[dict] = None
+
+
 class QueryRequest(BaseModel):
     """查询请求模型"""
     user_ask: str = Field(..., min_length=1, description="用户原始意图")
@@ -40,6 +49,8 @@ class QueryRequest(BaseModel):
     tool_subtypes: Optional[List[str]] = Field(None, description="工具子类型过滤，可选：textcli/mcp/api/sdk")
     tools_limit: Optional[int] = Field(None, ge=1, le=20, description="工具返回数量，可选")
     context: Optional[dict] = Field(None, description="上下文感知参数（job_id/step/previous_queries/conversation_stage）")
+    phase: Optional[PhaseRequest] = Field(None, description="V0.1.2: 工作流相位信息")
+    available_tools: Optional[List[str]] = Field(None, description="V0.1.2: 可用工具列表，domain;action 格式")
 
 
 class ComposeInfo(BaseModel):
@@ -148,6 +159,7 @@ class ToolCompactResponse(BaseModel):
     tags: List[str] = Field(default_factory=list)
     weight: float = 1.0
     score: float = 0.0
+    usage: Optional[str] = Field(None, description="V0.1.2: domain;action 规范工具标识")
 
 
 class QueryResponse(BaseModel):
@@ -296,6 +308,7 @@ class ToolResponse(BaseModel):
     weight: float = 1.0
     version: int = 1
     is_active: int = 1
+    usage: Optional[str] = Field(None, description="V0.1.2: domain;action 规范工具标识")
     created_at: datetime
     updated_at: datetime
 

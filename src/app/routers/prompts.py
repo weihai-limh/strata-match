@@ -74,7 +74,7 @@ async def get_prompt(prompt_type: PromptType, prompt_id_or_name: str):
         prompt_service = PromptService()
         result = await prompt_service.get_prompt_by_id_or_name(prompt_type.value, prompt_id_or_name)
         if not result:
-            raise HTTPException(status_code=404, detail="Prompt不存在")
+            raise HTTPException(status_code=404, detail="Prompt not found")
         return result
     except HTTPException:
         raise
@@ -109,7 +109,7 @@ async def create_prompt(prompt_type: PromptType, prompt: PromptCreate):
     response_model=PromptResponse,
     responses={
         404: {"model": ErrorResponse},
-        409: {"model": ErrorResponse, "description": "版本冲突"}
+        409: {"model": ErrorResponse, "description": "Version conflict"}
     },
     summary="更新Prompt",
     description="更新指定Prompt，支持乐观锁"
@@ -135,10 +135,10 @@ async def update_prompt(
             prompt
         )
         if not result:
-            raise HTTPException(status_code=404, detail="Prompt不存在")
+            raise HTTPException(status_code=404, detail="Prompt not found")
         return result
     except ValueError as e:
-        if "版本冲突" in str(e):
+        if "Version conflict" in str(e):
             raise HTTPException(status_code=409, detail=str(e))
         raise HTTPException(status_code=400, detail=str(e))
     except HTTPException:
@@ -165,7 +165,7 @@ async def delete_prompt(prompt_type: PromptType, prompt_id: int):
         prompt_service = PromptService()
         success = await prompt_service.delete_prompt(prompt_type.value, prompt_id)
         if not success:
-            raise HTTPException(status_code=404, detail="Prompt不存在")
+            raise HTTPException(status_code=404, detail="Prompt not found")
         return None
     except HTTPException:
         raise
