@@ -1,0 +1,12 @@
+# strata-match 依赖清单（止血 Z：原全树无此文件，README/Dockerfile/product_zh 共 7 处引用为死链，Docker 构建必失败）
+# 依据：2026-07-19 实测 src/ 真实 import 抽取（第三方包，已排除 app/typing/logging/json/datetime/uuid/re/pathlib/time/os/hashlib/enum/contextlib 等 stdlib）
+# 落点 src/requirements.txt（以 Dockerfile 为准：Dockerfile:17 `COPY src/requirements.txt`；DESIGN §5.3 / plan T1.3 已裁定）
+# 精确版本号请实例项目确认（内政，无 pyproject/setup/lock 可查）——以下仅列包名，pip 可解析即满足 Docker 构建止血
+fastapi
+structlog
+aiosqlite
+starlette
+pydantic
+pydantic-settings
+pyyaml
+httpx

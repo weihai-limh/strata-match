@@ -264,8 +264,8 @@ class PromptService:
         if prompt.expected_version is not None:
             if existing.version != prompt.expected_version:
                 raise ValueError(
-                    f"版本冲突：期望版本 {prompt.expected_version}，"
-                    f"实际版本 {existing.version}"
+                    f"Version conflict: expected version {prompt.expected_version}, "
+                    f"actual version {existing.version}"
                 )
         
         # 构建更新语句

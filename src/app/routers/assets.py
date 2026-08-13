@@ -44,7 +44,7 @@ async def list_assets(
     "/{asset_id_or_name}",
     response_model=AssetResponse,
     responses={
-        404: {"model": ErrorResponse, "description": "Asset不存在"}
+        404: {"model": ErrorResponse, "description": "Asset not found"}
     },
     summary="获取单个Asset",
     description="根据ID或名称获取Asset资源详情（name优先）"
@@ -59,7 +59,7 @@ async def get_asset(asset_id_or_name: str):
     if not asset:
         raise HTTPException(
             status_code=404,
-            detail=f"Asset不存在: {asset_id_or_name}"
+            detail=f"Asset not found: {asset_id_or_name}"
         )
     return asset
 
@@ -69,7 +69,7 @@ async def get_asset(asset_id_or_name: str):
     response_model=AssetResponse,
     status_code=201,
     responses={
-        400: {"model": ErrorResponse, "description": "请求参数错误"}
+        400: {"model": ErrorResponse, "description": "Invalid request parameters"}
     },
     summary="创建Asset",
     description="创建新的Assets资源"
@@ -94,8 +94,8 @@ async def create_asset(asset: AssetCreate):
     "/{asset_id}",
     response_model=AssetResponse,
     responses={
-        404: {"model": ErrorResponse, "description": "Asset不存在"},
-        409: {"model": ErrorResponse, "description": "版本冲突"}
+        404: {"model": ErrorResponse, "description": "Asset not found"},
+        409: {"model": ErrorResponse, "description": "Version conflict"}
     },
     summary="更新Asset",
     description="更新Assets资源信息（支持乐观锁）"
@@ -112,7 +112,7 @@ async def update_asset(asset_id: int, asset: AssetUpdate):
     if not result:
         raise HTTPException(
             status_code=404,
-            detail=f"Asset不存在或版本冲突: {asset_id}"
+            detail=f"Asset not found or version conflict: {asset_id}"
         )
     return result
 
@@ -120,7 +120,7 @@ async def update_asset(asset_id: int, asset: AssetUpdate):
 @router.delete(
     "/{asset_id}",
     responses={
-        404: {"model": ErrorResponse, "description": "Asset不存在"}
+        404: {"model": ErrorResponse, "description": "Asset not found"}
     },
     summary="删除Asset",
     description="删除Assets资源（软删除）"
@@ -135,6 +135,6 @@ async def delete_asset(asset_id: int):
     if not success:
         raise HTTPException(
             status_code=404,
-            detail=f"Asset不存在: {asset_id}"
+            detail=f"Asset not found: {asset_id}"
         )
     return {"message": "删除成功", "id": asset_id}

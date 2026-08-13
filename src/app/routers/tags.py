@@ -60,7 +60,7 @@ async def get_tag(tag_id_or_name: str):
         tag_service = TagService()
         result = await tag_service.get_tag_by_id_or_name(tag_id_or_name)
         if not result:
-            raise HTTPException(status_code=404, detail="标签不存在")
+            raise HTTPException(status_code=404, detail="Tag not found")
         return result
     except HTTPException:
         raise
@@ -72,7 +72,7 @@ async def get_tag(tag_id_or_name: str):
     "",
     response_model=TagResponse,
     status_code=201,
-    responses={409: {"model": ErrorResponse, "description": "标签名已存在"}},
+    responses={409: {"model": ErrorResponse, "description": "Tag name already exists"}},
     summary="创建标签",
     description="创建新标签"
 )
@@ -112,7 +112,7 @@ async def update_tag(tag_id: int, tag: TagUpdate):
         tag_service = TagService()
         result = await tag_service.update_tag(tag_id, tag)
         if not result:
-            raise HTTPException(status_code=404, detail="标签不存在")
+            raise HTTPException(status_code=404, detail="Tag not found")
         return result
     except HTTPException:
         raise
@@ -139,7 +139,7 @@ async def delete_tag(tag_id: int):
         tag_service = TagService()
         success = await tag_service.delete_tag(tag_id)
         if not success:
-            raise HTTPException(status_code=404, detail="标签不存在")
+            raise HTTPException(status_code=404, detail="Tag not found")
         return None
     except HTTPException:
         raise

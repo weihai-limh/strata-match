@@ -635,7 +635,8 @@ class ToolService:
             examples=tool.examples,
             tags=tool.tags,
             weight=tool.weight,
-            score=getattr(tool, 'score', 0.0)
+            score=getattr(tool, 'score', 0.0),
+            usage=getattr(tool, 'usage', None)
         )
     
     async def find_tools_by_tags_compact(

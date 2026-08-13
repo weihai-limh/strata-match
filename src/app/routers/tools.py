@@ -44,7 +44,7 @@ async def list_tools(
     "/{tool_id_or_name}",
     response_model=ToolResponse,
     responses={
-        404: {"model": ErrorResponse, "description": "工具不存在"}
+        404: {"model": ErrorResponse, "description": "Tool not found"}
     },
     summary="获取单个工具",
     description="根据ID或名称获取工具详情（name优先）"
@@ -59,7 +59,7 @@ async def get_tool(tool_id_or_name: str):
     if not tool:
         raise HTTPException(
             status_code=404,
-            detail=f"工具不存在: {tool_id_or_name}"
+            detail=f"Tool not found: {tool_id_or_name}"
         )
     return tool
 
@@ -69,7 +69,7 @@ async def get_tool(tool_id_or_name: str):
     response_model=ToolResponse,
     status_code=201,
     responses={
-        400: {"model": ErrorResponse, "description": "请求参数错误"}
+        400: {"model": ErrorResponse, "description": "Invalid request parameters"}
     },
     summary="创建工具",
     description="创建新的工具"
@@ -101,8 +101,8 @@ async def create_tool(tool: ToolCreate):
     "/{tool_id}",
     response_model=ToolResponse,
     responses={
-        404: {"model": ErrorResponse, "description": "工具不存在"},
-        409: {"model": ErrorResponse, "description": "版本冲突"}
+        404: {"model": ErrorResponse, "description": "Tool not found"},
+        409: {"model": ErrorResponse, "description": "Version conflict"}
     },
     summary="更新工具",
     description="更新工具信息（支持乐观锁）"
@@ -119,7 +119,7 @@ async def update_tool(tool_id: int, tool: ToolUpdate):
     if not result:
         raise HTTPException(
             status_code=404,
-            detail=f"工具不存在或版本冲突: {tool_id}"
+            detail=f"Tool not found or version conflict: {tool_id}"
         )
     return result
 
@@ -127,7 +127,7 @@ async def update_tool(tool_id: int, tool: ToolUpdate):
 @router.delete(
     "/{tool_id}",
     responses={
-        404: {"model": ErrorResponse, "description": "工具不存在"}
+        404: {"model": ErrorResponse, "description": "Tool not found"}
     },
     summary="删除工具",
     description="删除工具（软删除）"
@@ -142,6 +142,6 @@ async def delete_tool(tool_id: int):
     if not success:
         raise HTTPException(
             status_code=404,
-            detail=f"工具不存在: {tool_id}"
+            detail=f"Tool not found: {tool_id}"
         )
     return {"message": "删除成功", "id": tool_id}

@@ -11,7 +11,7 @@
 ## ⚡ 30s to see it work / 30 秒看到效果
 
 ```bash
-pip install -r requirements.txt
+pip install -r src/requirements.txt
 PYTHONPATH=src python -m app.main
 
 # Query with intent matching / 意图匹配查询
@@ -56,7 +56,7 @@ User Intent → LLM Tagging → Level-1 Match → Level-2 Skills-Tags → Enhanc
 ### 1️⃣ Quick start / 快速通道
 
 ```bash
-pip install -r requirements.txt
+pip install -r src/requirements.txt
 PYTHONPATH=src python -m app.main
 ```
 

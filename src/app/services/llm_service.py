@@ -15,6 +15,24 @@ from app.config import settings
 logger = structlog.get_logger()
 
 
+def fill_template(template: str, slots: dict) -> str:
+    """
+    V0.1.2: 多槽位正则模板引擎。
+    {key} → slots[key]；未匹配 slot 留空字符串，不抛错。
+
+    Args:
+        template: 含 {key} 占位符的模板字符串
+        slots: 键值对字典
+
+    Returns:
+        填充后的字符串
+    """
+    def _replacer(m):
+        val = slots.get(m.group(1))
+        return "" if val is None else str(val)
+    return re.sub(r"\{(\w+)\}", _replacer, template)
+
+
 class LLMService:
     """LLM服务类"""
     
@@ -64,10 +82,12 @@ class LLMService:
         tags_str = json.dumps(tags, ensure_ascii=False)
         
         # 构造system prompt
-        system_prompt = f"""你是一个意图标签分类器。根据以下标签集，识别用户意图最匹配的标签，以JSON数组返回。
-只使用给定的标签名，不要创造新标签。如果没有匹配的，返回空数组 []。
+        system_prompt = f"""You are an intent tag classifier. Based on the following tag set, identify the tags that best match the user's intent and return them as a JSON array.
+Only use the given tag names; do not invent new tags. If none match, return an empty array [].
 
-标签集：{tags_str}"""
+Tag set: {tags_str}
+
+Reply in the same language as the user's request."""
         
         # 构造请求消息
         messages = [
@@ -134,11 +154,12 @@ class LLMService:
         # 构造候选集字符串
         candidates_str = json.dumps(skill_candidates, ensure_ascii=False)
 
-        system_prompt = f"""你是一个技能匹配器。根据用户意图，从候选技能集中选出最相关的技能（最多{max_skills}个），
-以JSON数组返回技能的key。如果都不相关，返回空数组[]。
-只使用给定的key，不要创造新的。
+        system_prompt = f"""You are a skill matcher. Based on the user's intent, select the most relevant skills from the candidate set (at most {max_skills}), and return their keys as a JSON array.
+If none are relevant, return an empty array []. Only use the given keys; do not invent new ones.
 
-候选技能：{candidates_str}"""
+Candidate skills: {candidates_str}
+
+Reply in the same language as the user's request."""
 
         messages = [
             {"role": "system", "content": system_prompt},
@@ -182,7 +203,7 @@ class LLMService:
         对多模态模板进行二次LLM整合
         
         Args:
-            template: 模板内容，包含 {{user_ask}} 占位符
+            template: 模板内容，包含 {user_ask} 占位符
             user_ask: 用户原始意图
             model: 使用的模型，默认使用配置中的compose_model
         
@@ -195,8 +216,8 @@ class LLMService:
         
         model = model or settings.llm.compose_model
         
-        # 替换模板中的占位符
-        system_prompt = template.replace("{{user_ask}}", user_ask)
+        # V0.1.2: 使用 fill_template 替代硬编码 replace
+        system_prompt = fill_template(template, {"user_ask": user_ask})
         
         # 构造请求消息
         messages = [

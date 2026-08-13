@@ -58,7 +58,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="strata-match",
         description="分层策略匹配引擎",
-        version="0.1.0",
+        version="0.1.2",
         docs_url="/docs",
         redoc_url="/redoc",
         lifespan=lifespan
@@ -69,7 +69,7 @@ def create_app() -> FastAPI:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors.allow_origins,
-            allow_credentials=True,
+            allow_credentials=False,
             allow_methods=settings.cors.allow_methods,
             allow_headers=settings.cors.allow_headers,
         )

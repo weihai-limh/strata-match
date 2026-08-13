@@ -1,24 +1,12 @@
 # strata-match 产品文档
 
 > **文档类型**：产品设计
-> **版本**：v1.0 | **日期**：2026-07-15
+> **版本**：v0.1.2 | **日期**：2026-07-23
 > **适用范围**：strata-match
 > **关联文档**：`design_zh.md`、`api_zh.md`
 >
 > strata-match 是一个策略供应引擎——一个 `POST /api/v1/query`，输入用户意图，输出全套策略：Prompt + 技能分片 + 工具 + 素材。你的系统不需要自己写匹配逻辑。
-
----
-
-## 我们是怎么做产品的（诚实基线）
-
-| 数据点 | 口径 | 对外措辞 |
-|--------|------|---------|
-| 5000+ 策略 | 含 Prompt + skills_prompt + 工具 | "5000+ 策略资产" |
-| 二级匹配 | 一级标签 + LLM 精选 | "skills-tags 二级匹配" |
-| 自动摄取 | JSONL 预处理 + 管理页面上传 | "自动摄取管道" |
-| 质量反馈 | v0_1_1 仅记录 | "质量反馈环（recording phase）" |
-
-> **底座风险说明**：单人项目（bus factor=1），零外部用户。策略资产独立分发，代码中不包含 5000+ Prompt 内容。**可信比好看重要。**
+> 项目是策略引擎骨架——部署时不附带策略资产，策略内容由部署者自行管理。
 
 ---
 
@@ -26,7 +14,7 @@
 
 | 痛点 | 你的感受 |
 |------|---------|
-| **5000+ 策略维护不动** | 不可能手动为每个意图维护对应 Prompt |
+| **大规模策略维护不动** | 不可能手动为每个意图维护对应 Prompt |
 | **技能碎片散落在 Prompt 里** | 每个 Prompt 自己写一遍"财务分析能力" |
 | **没有统一查询入口** | 每个服务自己实现一套匹配逻辑 |
 | **策略资产用久了就过期** | 没有反馈环来优化匹配质量 |
@@ -38,7 +26,7 @@
 strata-match 是一个策略供应引擎。它做三件事：
 
 1. **匹配**：接收用户意图，通过 LLM 标签化 + 二级匹配选出最优 Prompt、技能分片、工具、素材
-2. **管理**：提供 Prompt/Skill/Tool/Asset 四种资源的 CRUD，5000+ 策略资产统一管理
+2. **管理**：提供 Prompt/Skill/Tool/Asset 四种资源的 CRUD，策略资产由部署者自行管理
 3. **摄取**：JSONL 预处理 + 管理页面上传，UPSERT 幂等入库，替代手动维护
 
 技术组件：
@@ -57,7 +45,7 @@ strata-match 是一个策略供应引擎。它做三件事：
 ### 1️⃣ 快速通道
 
 ```bash
-pip install -r requirements.txt
+pip install -r src/requirements.txt
 PYTHONPATH=src python -m app.main
 ```
 
@@ -80,7 +68,9 @@ curl http://localhost:13156/health
 
 ## 三.五、你刚才获得了什么
 
-你发了一个 `POST /api/v1/query`，strata-match 在内部做了 LLM 标签化、一级标签匹配、二级 skills-tags 精选——最终返回了 `primary_prompt`（增强后的专家人设）和 `matched_skills_tags`（选中的技能分片）。一个请求同时拿到了人设和能力增强，不需要你手写 Prompt。
+你发了一个 `POST /api/v1/query`，strata-match 在内部做了 LLM 标签化、一级标签匹配、二级 skills-tags 精选——最终返回了 `primary_prompt`（增强后的专家人设）和 `matched_skills_tags`（选中的技能分片）。一个请求同时拿到了人设和能力增强。
+
+> v0.1.2 新增相位自适应模式：传入 `phase` 字段（含相位名和描述）→ LLM 理解相位语义 → 动态生成该相位的专属策略，不再依赖预制模板。
 
 ---
 
@@ -89,7 +79,8 @@ curl http://localhost:13156/health
 | 结果 | 为什么 |
 |------|--------|
 | **一个入口获取全套策略** | `POST /api/v1/query` 同时输出 Prompt + Skill + Tool + Asset |
-| **5000+ 策略自动匹配** | LLM 标签化 + 二级匹配，不需要 if-else |
+| **策��自动匹配** | LLM 标签化 + 二级匹配，不需要 if-else |
+| **相位自适应（v0.1.2）** | 传入相位描述 → LLM 理解语义 → 动态生成专属策略 |
 | **技能分片跨 Prompt 复用** | skills_prompt 独立表，一条 skill 多条 Prompt 引用 |
 | **自动摄取替代手动维护** | JSONL → UPSERT，review_status 四态 |
 | **反馈驱动持续改进** | quality feedback 记录，v0.2 分析 |
@@ -160,7 +151,7 @@ curl http://localhost:13156/health
 |----------|------|
 | `src/app/` | Apache 2.0 |
 
-策略资产独立分发，遵循商业授权。
+策略资产由部署者自行管理。
 
 ---
 

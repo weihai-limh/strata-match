@@ -1,7 +1,7 @@
 # strata-match 设计文档
 
 > **文档类型**：技术设计
-> **版本**：v1.0 | **日期**：2026-07-15
+> **版本**：v0.1.2 | **日期**：2026-07-23
 > **适用范围**：strata-match
 > **关联文档**：`product_zh.md`、`api_zh.md`
 >
@@ -100,10 +100,12 @@ strata-match 是一个**策略供应引擎**——输入用户意图，输出匹
 
 | subtype | 返回格式 | 说明 |
 |---------|---------|------|
-| textcli | `name + command + description` | 精简，command 模板含 `{param}` 占位符 |
-| mcp | 完整 `definition` | 需要 JSON Schema 调用 MCP Server |
+| textcli | `name + command + description + usage` | 精简，command 模板含 `{param}` 占位符。`usage` 为 `domain;action` 格式（v0.1.2 新增），与 text-cli 协议对齐 |
+| mcp | 完整 `definition` | 需要 JSON Schema ��用 MCP Server |
 | api | 完整 `definition` | 需要 HTTP 参数定义 |
 | sdk | 完整 `definition` | 需要 SDK 参数定义 |
+
+> v0.1.2 新增 `available_tools` 双源协调：工具存在性由 text-cli 静态目录发现，工具推荐由 strata-match 动态匹配。QueryRequest 新增 `available_tools: Optional[List[str]]` 字段——调用方传入当前可用工具列表，strata-match 在推荐时据此过滤。
 
 ---
 
@@ -120,6 +122,10 @@ strata-match 是一个**策略供应引擎**——输入用户意图，输出匹
   ├── 意图分类
   │     ├── LLM 标签化（llm_service.py → 下游 LLM）
   │     └── subtype 判定
+  │
+  ├── [v0.1.2] 相位路由
+  │     ├── phase is not None → fill_template 动态策略生成
+  │     └── phase is null → 检索式匹配（向下兼容）
   │
   ├── 一级匹配
   │     ├── 按标签匹配 Prompt（prompt_service.py）
@@ -281,7 +287,7 @@ src/config.yaml → Settings 模型（Pydantic）
 
 | 基础设施 | 乘数产品 |
 |---------|---------|
-| 一级标签匹配 | 自动匹配 5000+ Prompt |
+| 一级标签匹配 | 自动匹配策略 |
 | 二级 skills-tags | 技能分片跨 Prompt 复用 |
 | 自动摄取管道 | 从人工管理转为 JSONL 自动入库 |
 | quality feedback | v0.2 分析后优化匹配质量 |
@@ -293,7 +299,8 @@ src/config.yaml → Settings 模型（Pydantic）
 | 版本 | 验收标准 | 里程碑定位 |
 |------|---------|-----------|
 | v0.1 | 二级匹配 + 四种资源 CRUD + Job 协同 | 基线版本 |
-| v0_1_1 | 认证 + 摄取 + 记忆 + 反馈 | 基础设施版本 |
+| v0.1.1 | 认证 + 摄取 + 记忆 + 反馈 | 基础设施版本 |
+| v0.1.2 | 相位驱动动态策略 + fill_template 泛化 + 四项目契约对齐 | 创新版本 |
 | v0.2（规划） | 质量反馈分析 + 路由优化 | 闭环版本 |
 
 ---
@@ -329,13 +336,12 @@ curl http://localhost:13156/health
 
 ## 十五、架构预留
 
-以下能力已在架构中定义设计位，当前版本未实现，计划在后续版本交付。与"技术债"不同——这些不是已实现但需要修复的代码，而是架构中已明确预留但尚未建设的模块。
+以下能力已在架构中定义设计位，当前版本未实现，计划在后续版本交付。
 
 | 能力 | 架构中的设计位 | 涉及的组件 | 计划版本 |
 |------|------|------|:---:|
 | 质量反馈分析 | feedback 表的数据分析逻辑，用于优化匹配准确率 | `src/app/services/`（新增分析服务） | v0.2 |
 | 路由准确率可观测 | 匹配准确率的量化监控指标与可视化 | `src/app/services/match_service.py`（扩展） | v0.2 |
-| 意图驱动策略生成 | 支持 `{phase, intent, available_tools}` 三元匹配 + 动态策略生成（管道需求） | `src/app/services/match_service.py`（扩展） | v0.2+ |
 
 ---
 
