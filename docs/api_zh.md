@@ -27,7 +27,18 @@ strata-match 提供 RESTful API，所有请求和响应均使用 JSON 格式。
 
 ## 认证
 
-v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.enabled` + `auth.required`）。默认关闭（`auth.enabled=false`），开箱即用。详见 [DESIGN.md](./DESIGN.md#九v0_1_1-新增)。
+v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.enabled` + `auth.required`）。默认关闭（`auth.enabled=false`），开箱即用。
+
+**v0.1.2_a 起 token 双轨（先验权再归身份）**：
+
+| Header | 作用 | 说明 |
+|--------|------|------|
+| `x-stratamatch-token` | 权限 | 统一 token（user/service/admin scope，sha256 hash 校验），`tokens` 表签发 |
+| `x-stratamatch-user-id` | 身份 | `sl-{uuid}` → `map_user_id` → `sm-{uuid}` |
+
+- `/api/v1/query` **已移出** `exempt_paths`（v0.1.2_a）：`auth.enabled=true` 时 query 需带 token
+- `enabled=false`（默认）维持开箱即用，行为不变
+- 管理面形态（R6）：tc 聚合目录**直接改 DB/配置种子，无管理 API**（与 sl 运行时表管理 API 刻意不对称）
 
 ## 错误处理
 
@@ -75,6 +86,8 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 | assets_limit | integer | 否 | Assets 返回数量（默认 3） |
 | tool_subtypes | array | 否 | 工具子类型过滤：textcli/mcp/api/sdk |
 | tools_limit | integer | 否 | 工具返回数量（默认 5） |
+| phase | object | 否 | 相位信息（v0.1.2）：含 name/description 等，触发 fill_template 动态策略生成 |
+| available_tools | array | 否 | 当前可用工具列表（v0.1.2）；v0.1.2_a：为空 + `tc.discovery=true` → 自动注入聚合工具相关子集（Top-N 200） |
 
 **请求示例**：
 
@@ -107,6 +120,13 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 {
   "user_ask": "帮我计算圆的面积，半径是5",
   "types": "tool"
+}
+```
+
+```json
+{
+  "user_ask": "在相位模式下规划商业计划",
+  "phase": {"name": "需求分析", "description": "分析用户需求并产出需求文档"}
 }
 ```
 
@@ -185,7 +205,22 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 | subtype | string | 匹配到的子类型 |
 | compose_info | object | 多模态整合信息（可选） |
 | assets | array | 匹配的 Assets 资源 |
-| tools | array | 匹配的工具资源（精简格式） |
+| tools | array | 匹配的工具资源（精简格式，v0.1.2_a 增强） |
+| tool_tasks | array | 异步工具引用（v0.1.2_a，可选）：`{task_id, poll_url}`——仅表达 `is_async` 属性，不触发编排 |
+
+**tools[] 项字段（v0.1.2_a 契约锚，供 sl 消费）**：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | integer | 工具 ID |
+| name | string | 工具名 |
+| subtype | string | textcli/mcp/api/sdk |
+| command | string | 原样透传的 tc 指令（含 `AI:` 前缀，指令优先） |
+| usage | string | `domain;action` 规范标识（**纯净无前缀**，供 LLM 拼 AI: 指令）；真相源优先级：聚合发现 → 本地表 → command 降级 |
+| endpoint_alias | string | 逻辑端点名（可选，来自 tc 聚合目录，供下游路由） |
+| estimated_time | string | 耗时预估（可选，如 `"3s"`；缺失静默跳过，下游按短任务） |
+| params | array | 参数占位 |
+| definition / examples / tags / weight / score | - | 其余资源字段 |
 
 ---
 
@@ -939,4 +974,4 @@ A: 支持 OpenAI API 兼容的所有 LLM（默认使用 DeepSeek），包括：
 ---
 
 *文档版本：v1.0*
-*更新时间：2026-07-06 | v0_1_1 新增端点*
+*更新时间：2026-08-14 | v0.1.2_a：token 双轨 / query 移出豁免 / tools[] 契约锚增强 / tool_tasks*
