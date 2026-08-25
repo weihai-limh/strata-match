@@ -60,7 +60,8 @@ async def query_prompt(request: QueryRequest):
                 asset_subtypes=request.asset_subtypes,
                 assets_limit=request.assets_limit,
                 tool_subtypes=request.tool_subtypes,
-                tools_limit=request.tools_limit
+                tools_limit=request.tools_limit,
+                lang=request.lang or "en"
             )
 
         # Phase 3: 记录步骤到 Job

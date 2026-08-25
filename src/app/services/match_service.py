@@ -76,7 +76,8 @@ class MatchService:
         asset_subtypes: Optional[List[str]] = None,
         assets_limit: Optional[int] = None,
         tool_subtypes: Optional[List[str]] = None,
-        tools_limit: Optional[int] = None
+        tools_limit: Optional[int] = None,
+        lang: str = "en"
     ) -> QueryResponse:
         """
         查找最佳匹配的Prompt
@@ -89,6 +90,7 @@ class MatchService:
             assets_limit: Assets返回数量限制
             tool_subtypes: 工具子类型过滤
             tools_limit: 工具返回数量限制
+            lang: 请求语言（V0.1.2_b，缺省默认 en）
         
         Returns:
             查询响应
@@ -98,7 +100,8 @@ class MatchService:
             return await self._handle_assets_only_query(
                 user_ask=user_ask,
                 asset_subtypes=asset_subtypes,
-                assets_limit=assets_limit
+                assets_limit=assets_limit,
+                lang=lang
             )
         
         # 如果是纯工具查询（主动匹配）
@@ -106,7 +109,8 @@ class MatchService:
             return await self._handle_tools_only_query(
                 user_ask=user_ask,
                 tool_subtypes=tool_subtypes,
-                tools_limit=tools_limit
+                tools_limit=tools_limit,
+                lang=lang
             )
         
         # 获取标签集
@@ -118,7 +122,7 @@ class MatchService:
         # 如果标签为空，使用兜底
         if not matched_tags:
             logger.info("标签化结果为空，使用兜底Prompt")
-            return await self._get_fallback_response(user_ask, prompt_type)
+            return await self._get_fallback_response(user_ask, prompt_type, lang)
         
         # 查询匹配的Prompt
         candidates = await self._find_matching_prompts(
@@ -130,7 +134,7 @@ class MatchService:
         # 如果没有匹配结果，使用兜底
         if not candidates:
             logger.info("匹配结果为空，使用兜底Prompt")
-            return await self._get_fallback_response(user_ask, prompt_type)
+            return await self._get_fallback_response(user_ask, prompt_type, lang)
         
         # 获取最佳匹配
         best_match = candidates[0]
@@ -143,14 +147,20 @@ class MatchService:
             enhanced_result = await self._apply_skills_enhancement(
                 user_ask=user_ask,
                 candidates=candidates,
-                best_match=best_match
+                best_match=best_match,
+                lang=lang
             )
             if enhanced_result:
                 matched_skills_tags = enhanced_result["skills_tags"]
                 skills_enhanced_prompt = enhanced_result["enhanced_prompt"]
         
-        # 使用增强后的 Prompt
-        primary_prompt = skills_enhanced_prompt or best_match["prompt"]
+        # 使用增强后的 Prompt（V0.1.2_b: 按 lang 从 *_lang 字典取，未命中回退 best_match["prompt"]）
+        primary_prompt = skills_enhanced_prompt or _resolve_lang_value(
+            best_match["prompt"],
+            best_match.get("lang_type"),
+            best_match.get("prompt_lang"),
+            lang,
+        )
         # ====== Phase 2 END ======
         
         # 匹配Assets
@@ -174,13 +184,14 @@ class MatchService:
                 template=best_match,
                 candidates=candidates,
                 matched_tags=matched_tags,
-                assets=assets
+                assets=assets,
+                lang=lang
             )
         
         # 组装响应
         return QueryResponse(
             primary_prompt=primary_prompt,
-            candidates=[c["prompt"] for c in candidates[1:]],
+            candidates=[_resolve_lang_value(c["prompt"], c.get("lang_type"), c.get("prompt_lang"), lang) for c in candidates[1:]],
             matched_tags=matched_tags,
             matched_skills_tags=matched_skills_tags,
             subtype=best_match.get("subtypes"),
@@ -256,7 +267,8 @@ class MatchService:
         self,
         user_ask: str,
         tool_subtypes: Optional[List[str]] = None,
-        tools_limit: Optional[int] = None
+        tools_limit: Optional[int] = None,
+        lang: str = "en"
     ) -> QueryResponse:
         """
         处理纯工具查询（主动匹配）
@@ -265,6 +277,7 @@ class MatchService:
             user_ask: 用户原始意图
             tool_subtypes: 工具子类型过滤
             tools_limit: 工具返回数量限制
+            lang: 请求语言（V0.1.2_b，缺省默认 en，透传备用）
         
         Returns:
             查询响应
@@ -340,13 +353,15 @@ class MatchService:
         self,
         user_ask: str,
         asset_subtypes: Optional[List[str]] = None,
-        assets_limit: Optional[int] = None
+        assets_limit: Optional[int] = None,
+        lang: str = "en"
     ) -> QueryResponse:
         """
         处理纯Assets查询
         
         Args:
             user_ask: 用户原始意图
+            lang: 请求语言（V0.1.2_b，缺省默认 en，透传备用）
             asset_subtypes: Assets子类型过滤
             assets_limit: 返回数量限制
         
@@ -756,7 +771,8 @@ class MatchService:
         self,
         user_ask: str,
         candidates: List[dict],
-        best_match: dict
+        best_match: dict,
+        lang: str = "en"
     ) -> Optional[dict]:
         """
         执行 skills-tags 二级匹配全流程：
@@ -769,6 +785,7 @@ class MatchService:
             user_ask: 用户意图
             candidates: 候选 Prompt 列表
             best_match: 最佳匹配 Prompt
+            lang: 请求语言（V0.1.2_b，缺省默认 en）
 
         Returns:
             {"skills_tags": [...], "enhanced_prompt": "..."} 或 None
@@ -791,10 +808,16 @@ class MatchService:
             max_skills=3
         )
 
+        # V0.1.2_b: 主 prompt 按 lang 取（_resolve_lang_value）
+        base_prompt = _resolve_lang_value(
+            best_match["prompt"], best_match.get("lang_type"),
+            best_match.get("prompt_lang"), lang,
+        )
+
         if not selected_keys:
             # skills_tags 不为空但无匹配 → 返回原始 Prompt（不报错）
             logger.info("LLM未选中任何skill，返回原始Prompt")
-            return {"skills_tags": [], "enhanced_prompt": best_match["prompt"]}
+            return {"skills_tags": [], "enhanced_prompt": base_prompt}
 
         # 步骤3: 查询 skills_prompt 表
         subtype = best_match.get("subtypes", "")
@@ -802,12 +825,20 @@ class MatchService:
 
         if not skills:
             logger.info("skills_prompt查询为空，返回原始Prompt")
-            return {"skills_tags": selected_keys, "enhanced_prompt": best_match["prompt"]}
+            return {"skills_tags": selected_keys, "enhanced_prompt": base_prompt}
 
-        # 步骤4: 拼接 primary_prompt
-        parts = [best_match["prompt"]]
+        # 步骤4: 拼接 primary_prompt（V0.1.2_b: skill 名称/内容按 lang 取）
+        parts = [base_prompt]
         for skill in skills:
-            parts.append(f"\n\n---\n## {skill.get('name_cn', skill['key'])}\n{skill['content']}")
+            skill_name = _resolve_lang_value(
+                skill.get("name_en", skill["key"]), skill.get("lang_type"),
+                skill.get("name_lang"), lang,
+            ) or skill["key"]
+            skill_content = _resolve_lang_value(
+                skill.get("content"), skill.get("lang_type"),
+                skill.get("content_lang"), lang,
+            ) or skill.get("content", "")
+            parts.append(f"\n\n---\n## {skill_name}\n{skill_content}")
 
         enhanced = "\n".join(parts)
 
@@ -823,7 +854,8 @@ class MatchService:
     async def _get_fallback_response(
         self,
         user_ask: str,
-        prompt_type: Optional[str] = None
+        prompt_type: Optional[str] = None,
+        lang: str = "en"
     ) -> QueryResponse:
         """
         获取兜底响应
@@ -831,6 +863,7 @@ class MatchService:
         Args:
             user_ask: 用户原始意图
             prompt_type: Prompt类型
+            lang: 请求语言（V0.1.2_b，缺省默认 en）
         
         Returns:
             兜底响应
@@ -859,6 +892,11 @@ class MatchService:
         if row:
             columns = [description[0] for description in cursor.description]
             fallback = dict(zip(columns, row))
+            # V0.1.2_b: 兜底按 lang 取 *_lang
+            primary = _resolve_lang_value(
+                fallback.get("prompt"), fallback.get("lang_type"),
+                fallback.get("prompt_lang"), lang,
+            ) or fallback["prompt"]
         else:
             # 内置兜底Prompt
             fallback = {
@@ -866,9 +904,10 @@ class MatchService:
                 "prompt": "You are a helpful assistant. Answer the user's request professionally.",
                 "tag": "通用"
             }
+            primary = fallback["prompt"]
         
         return QueryResponse(
-            primary_prompt=fallback["prompt"],
+            primary_prompt=primary,
             candidates=[],
             matched_tags=[],
             matched_skills_tags=[],
@@ -883,7 +922,8 @@ class MatchService:
         template: dict,
         candidates: List[dict],
         matched_tags: List[str],
-        assets: List[AssetResponse] = None
+        assets: List[AssetResponse] = None,
+        lang: str = "en"
     ) -> QueryResponse:
         """
         处理多模态类型
@@ -894,13 +934,20 @@ class MatchService:
             candidates: 候选列表
             matched_tags: 匹配的标签
             assets: 匹配的Assets
+            lang: 请求语言（V0.1.2_b，缺省默认 en）
         
         Returns:
             多模态响应
         """
+        # V0.1.2_b: 模板 prompt 按 lang 取
+        template_prompt = _resolve_lang_value(
+            template["prompt"], template.get("lang_type"),
+            template.get("prompt_lang"), lang,
+        ) or template["prompt"]
+
         # 调用LLM进行二次整合
         composed_prompt = await llm_service.compose_multimodal_prompt(
-            template=template["prompt"],
+            template=template_prompt,
             user_ask=user_ask
         )
         
@@ -914,7 +961,7 @@ class MatchService:
         
         return QueryResponse(
             primary_prompt=composed_prompt,
-            candidates=[c["prompt"] for c in candidates[1:]],
+            candidates=[_resolve_lang_value(c["prompt"], c.get("lang_type"), c.get("prompt_lang"), lang) for c in candidates[1:]],
             matched_tags=matched_tags,
             matched_skills_tags=[],
             user_ask=user_ask,
