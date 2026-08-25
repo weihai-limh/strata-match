@@ -14,6 +14,7 @@ from app.models.schemas import (
     ToolResponse, ToolCreate, ToolUpdate, ToolListResponse,
     ToolCompactResponse
 )
+from app.services.lang_utils import resolve_lang_value  # _b: 多语言取值
 from app.config import settings
 
 logger = structlog.get_logger()
@@ -108,10 +109,13 @@ class ToolService:
                 id=tool_dict["id"],
                 name=tool_dict["name"],
                 name_cn=tool_dict.get("name_cn"),
+                name_lang=tool_dict.get("name_lang"),   # _b: 完整字典，供管理端看全量
                 type=tool_dict["type"],
                 subtype=tool_dict["subtype"],
                 description=tool_dict.get("description"),
                 description_cn=tool_dict.get("description_cn"),
+                description_lang=tool_dict.get("description_lang"),  # _b: 完整字典
+                lang_type=tool_dict.get("lang_type"),   # _b: 分号语种声明
                 definition=definition,
                 examples=examples,
                 tags=tool_tags,
@@ -602,12 +606,13 @@ class ToolService:
         matches = re.findall(r'\{(\w+)\}', command)
         return list(set(matches))  # 去重
     
-    def _to_compact_response(self, tool: ToolResponse) -> ToolCompactResponse:
+    def _to_compact_response(self, tool: ToolResponse, lang: str = "en") -> ToolCompactResponse:
         """
         将工具转换为精简响应格式
         
         Args:
             tool: 完整工具响应
+            lang: 请求语言（V0.1.2_b，缺省默认 en）
         
         Returns:
             精简响应
@@ -626,13 +631,21 @@ class ToolService:
         if tool.subtype != "textcli":
             compact_definition = definition
         
+        # _b: name_lang/description_lang 按 lang 从完整字典过滤单值（name/description 为兜底）
+        name_lang = resolve_lang_value(
+            tool.name, tool.lang_type, getattr(tool, "name_lang", None), lang,
+        ) or tool.name
+        description_lang = resolve_lang_value(
+            tool.description, tool.lang_type, getattr(tool, "description_lang", None), lang,
+        ) or tool.description
+
         return ToolCompactResponse(
             id=tool.id,
             name=tool.name,
-            name_cn=tool.name_cn,
+            name_lang=name_lang,
             subtype=tool.subtype,
             description=tool.description,
-            description_cn=tool.description_cn,
+            description_lang=description_lang,
             command=command,
             params=params,
             definition=compact_definition,
@@ -650,7 +663,8 @@ class ToolService:
         self,
         tags: List[str],
         subtypes: Optional[List[str]] = None,
-        limit: Optional[int] = None
+        limit: Optional[int] = None,
+        lang: str = "en"
     ) -> List[ToolCompactResponse]:
         """
         根据标签匹配工具（返回精简格式）
@@ -659,6 +673,7 @@ class ToolService:
             tags: 匹配的标签列表
             subtypes: 工具子类型过滤
             limit: 返回数量限制
+            lang: 请求语言（V0.1.2_b，缺省默认 en）
 
         Returns:
             匹配的工具列表（精简格式），按得分排序
@@ -670,7 +685,7 @@ class ToolService:
         aggregated = await self._merge_aggregated_tools(tools)
 
         # 转换为精简格式
-        return [self._to_compact_response(tool) for tool in aggregated]
+        return [self._to_compact_response(tool, lang) for tool in aggregated]
 
     async def _merge_aggregated_tools(self, tools: List[ToolResponse]) -> List[ToolResponse]:
         """_a B4：从 tc_directives 聚合行覆盖工具元数据（usage 聚合优先 / alias / estimated_time / is_async）"""

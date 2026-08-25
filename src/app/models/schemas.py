@@ -66,10 +66,13 @@ class AssetResponse(BaseModel):
     id: int
     name: str
     name_cn: Optional[str] = None
+    name_lang: Optional[str] = Field(None, description="_b: 完整字典（DB *_lang 列原样），供管理端看全量")
     type: str
     subtype: str
     described: Optional[str] = None
     described_cn: Optional[str] = None
+    described_lang: Optional[str] = Field(None, description="_b: 完整字典（DB *_lang 列原样）")
+    lang_type: Optional[str] = Field(None, description="_b: 分号分隔语种声明（如 zh）")
     tags: List[str] = Field(default_factory=list, description="标签列表")
     url: str
     icon: Optional[str] = None
@@ -147,10 +150,10 @@ class ToolCompactResponse(BaseModel):
     """工具精简响应（统一格式）"""
     id: int
     name: str
-    name_cn: Optional[str] = None
+    name_lang: Optional[str] = Field(None, description="_b: 按 lang 过滤后的名称单值（name 为兜底）")
     subtype: str
     description: Optional[str] = None
-    description_cn: Optional[str] = None
+    description_lang: Optional[str] = Field(None, description="_b: 按 lang 过滤后的描述单值（description 为兜底）")
     # textcli 精简字段
     command: Optional[str] = None
     params: Optional[List[str]] = None
@@ -318,10 +321,13 @@ class ToolResponse(BaseModel):
     id: int
     name: str
     name_cn: Optional[str] = None
+    name_lang: Optional[str] = Field(None, description="_b: 完整字典（DB *_lang 列原样），供管理端看全量")
     type: str
     subtype: str
     description: Optional[str] = None
     description_cn: Optional[str] = None
+    description_lang: Optional[str] = Field(None, description="_b: 完整字典（DB *_lang 列原样）")
+    lang_type: Optional[str] = Field(None, description="_b: 分号分隔语种声明（如 zh）")
     definition: dict
     examples: Optional[List[str]] = None
     tags: List[str] = Field(default_factory=list, description="标签列表")

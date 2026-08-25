@@ -40,49 +40,9 @@ Reply in the same language as the user's request.
 Reply in language code: {lang}."""
 
 
-# V0.1.2_b: 多语言取值工具函数（lang_type 分号语种集合 + *_lang 字符串字典，lang 作 key 过滤）
-def _resolve_lang_value(
-    fallback: Optional[str],
-    lang_type: Optional[str],
-    lang_dict: Optional[str],
-    lang: str = "en",
-) -> str:
-    """按 lang 从 *_lang 字符串字典过滤取值；未命中/lang_type 缺失/字典损坏 → 回退 fallback。
-
-    - lang_type: 分号分隔的语种集合（如 "ja;zh"）
-    - lang_dict: 语言→内容字符串字典（如 '{"ja":"...","zh":"..."}'）
-    - lang: 请求语言（缺省默认 en）
-    - lang 在 lang_type 集合内且 lang_dict[lang] 存在 → 取之；否则回退 fallback
-    """
-    if lang_type and lang_dict:
-        try:
-            langs = {x.strip() for x in lang_type.split(";") if x.strip()}
-            if lang in langs:
-                d = json.loads(lang_dict)
-                if isinstance(d, dict) and d.get(lang):
-                    return d[lang]
-        except (json.JSONDecodeError, TypeError):
-            pass
-    return fallback or ""
-
-
-def _skills_to_compact(skills: List[dict], lang: str = "en") -> List[SkillsCompactResponse]:
-    """_b: 将 skills_prompt 行转成结构化 SkillsCompactResponse（按 lang 解析 name/content）。"""
-    result = []
-    for s in skills or []:
-        result.append(SkillsCompactResponse(
-            key=s.get("key", ""),
-            name=_resolve_lang_value(
-                s.get("name_en", s.get("key")), s.get("lang_type"),
-                s.get("name_lang"), lang,
-            ) or s.get("key"),
-            content=_resolve_lang_value(
-                s.get("content"), s.get("lang_type"),
-                s.get("content_lang"), lang,
-            ) or s.get("content", ""),
-            tags=s.get("tags"),
-        ))
-    return result
+# V0.1.2_b: 多语言取值工具（从 lang_utils 公共模块导入，供 match/tool/asset 服务共用）
+from app.services.lang_utils import resolve_lang_value as _resolve_lang_value
+from app.services.lang_utils import skills_to_compact as _skills_to_compact
 
 
 class MatchService:
@@ -189,14 +149,16 @@ class MatchService:
         assets = await self._find_matching_assets(
             tags=matched_tags,
             asset_subtypes=asset_subtypes,
-            assets_limit=assets_limit
+            assets_limit=assets_limit,
+            lang=lang
         )
         
         # 被动匹配工具
         tools = await self._find_matching_tools(
             tags=matched_tags,
             tool_subtypes=tool_subtypes,
-            tools_limit=tools_limit
+            tools_limit=tools_limit,
+            lang=lang
         )
         
         # 处理多模态类型
@@ -230,7 +192,8 @@ class MatchService:
         self,
         tags: List[str],
         tool_subtypes: Optional[List[str]] = None,
-        tools_limit: Optional[int] = None
+        tools_limit: Optional[int] = None,
+        lang: str = "en"
     ) -> List[ToolCompactResponse]:
         """
         查找匹配的工具
@@ -239,6 +202,7 @@ class MatchService:
             tags: 匹配的标签列表
             tool_subtypes: 工具子类型过滤
             tools_limit: 返回数量限制
+            lang: 请求语言（V0.1.2_b，缺省默认 en）
         
         Returns:
             匹配的工具列表（精简格式）
@@ -249,7 +213,8 @@ class MatchService:
         return await tool_service.find_tools_by_tags_compact(
             tags=tags,
             subtypes=tool_subtypes,
-            limit=tools_limit
+            limit=tools_limit,
+            lang=lang
         )
 
     def _build_tool_tasks(self, tools: List[ToolCompactResponse]) -> Optional[List[dict]]:
@@ -330,7 +295,8 @@ class MatchService:
         tools = await self._find_matching_tools(
             tags=matched_tags,
             tool_subtypes=tool_subtypes,
-            tools_limit=tools_limit
+            tools_limit=tools_limit,
+            lang=lang
         )
         
         return QueryResponse(
@@ -350,7 +316,8 @@ class MatchService:
         self,
         tags: List[str],
         asset_subtypes: Optional[List[str]] = None,
-        assets_limit: Optional[int] = None
+        assets_limit: Optional[int] = None,
+        lang: str = "en"
     ) -> List[AssetResponse]:
         """
         查找匹配的Assets
@@ -359,6 +326,7 @@ class MatchService:
             tags: 匹配的标签列表
             asset_subtypes: Assets子类型过滤
             assets_limit: 返回数量限制
+            lang: 请求语言（V0.1.2_b，缺省默认 en）
         
         Returns:
             匹配的Assets列表
@@ -369,7 +337,8 @@ class MatchService:
         return await asset_service.find_assets_by_tags(
             tags=tags,
             subtypes=asset_subtypes,
-            limit=assets_limit
+            limit=assets_limit,
+            lang=lang
         )
     
     async def _handle_assets_only_query(
@@ -415,7 +384,8 @@ class MatchService:
         assets = await self._find_matching_assets(
             tags=matched_tags,
             asset_subtypes=asset_subtypes,
-            assets_limit=assets_limit
+            assets_limit=assets_limit,
+            lang=lang
         )
         
         return QueryResponse(
@@ -553,12 +523,14 @@ class MatchService:
             assets = await self._find_matching_assets(
                 tags=matched_tags,
                 asset_subtypes=request.asset_subtypes,
-                assets_limit=request.assets_limit
+                assets_limit=request.assets_limit,
+                lang=lang
             )
             tools = await self._find_matching_tools(
                 tags=matched_tags,
                 tool_subtypes=request.tool_subtypes,
-                tools_limit=request.tools_limit
+                tools_limit=request.tools_limit,
+                lang=lang
             )
             
             logger.info("相位策略生成完成",

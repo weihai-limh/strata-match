@@ -12,6 +12,7 @@ from app.database import get_db
 from app.models.schemas import (
     AssetResponse, AssetCreate, AssetUpdate, AssetListResponse
 )
+from app.services.lang_utils import resolve_lang_value  # _b: 多语言取值
 from app.config import settings
 
 logger = structlog.get_logger()
@@ -24,7 +25,8 @@ class AssetService:
         self,
         tags: List[str],
         subtypes: Optional[List[str]] = None,
-        limit: Optional[int] = None
+        limit: Optional[int] = None,
+        lang: str = "en"
     ) -> List[AssetResponse]:
         """
         根据标签匹配Assets
@@ -33,6 +35,7 @@ class AssetService:
             tags: 匹配的标签列表
             subtypes: Assets子类型过滤
             limit: 返回数量限制
+            lang: 请求语言（V0.1.2_b，缺省默认 en）
         
         Returns:
             匹配的Assets列表，按得分排序
@@ -94,14 +97,27 @@ class AssetService:
             # 解析metadata字段
             asset_dict["metadata"] = self._parse_metadata(asset_dict.get("metadata"))
             
+            # _b: name_lang/described_lang 按 lang 从完整字典过滤单值（name/described 为兜底）
+            name_lang = resolve_lang_value(
+                asset_dict.get("name"), asset_dict.get("lang_type"),
+                asset_dict.get("name_lang"), lang,
+            ) or asset_dict.get("name")
+            described_lang = resolve_lang_value(
+                asset_dict.get("described"), asset_dict.get("lang_type"),
+                asset_dict.get("described_lang"), lang,
+            ) or asset_dict.get("described")
+
             results.append(AssetResponse(
                 id=asset_dict["id"],
                 name=asset_dict["name"],
                 name_cn=asset_dict.get("name_cn"),
+                name_lang=name_lang,
                 type=asset_dict["type"],
                 subtype=asset_dict["subtype"],
                 described=asset_dict.get("described"),
                 described_cn=asset_dict.get("described_cn"),
+                described_lang=described_lang,
+                lang_type=asset_dict.get("lang_type"),
                 tags=asset_dict["tags"],
                 url=asset_dict["url"],
                 icon=asset_dict.get("icon"),
