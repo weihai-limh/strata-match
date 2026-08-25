@@ -426,7 +426,103 @@ async def init_db():
     await db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_source_type ON jobs(source_type)")
     await db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status)")
     await db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at)")
-    
+
+    # _b: 多语言迁移——各表新增 *_lang（字符串字典）+ lang_type（分号语种声明）列
+    # 三张 prompts 表：prompt_lang / name_lang / described_lang / user_ask_lang + lang_type
+    for table in ("prompts_role_play", "prompts_tool", "prompts_multimodal"):
+        for col, col_type in {
+            "prompt_lang": "TEXT", "name_lang": "TEXT",
+            "described_lang": "TEXT", "user_ask_lang": "TEXT", "lang_type": "TEXT",
+        }.items():
+            await _add_column_if_not_exists(db, table, col, col_type)
+    # skills_prompt：content_lang / name_lang + lang_type
+    for col, col_type in {
+        "content_lang": "TEXT", "name_lang": "TEXT", "lang_type": "TEXT",
+    }.items():
+        await _add_column_if_not_exists(db, "skills_prompt", col, col_type)
+    # tools：name_lang / description_lang + lang_type
+    for col, col_type in {
+        "name_lang": "TEXT", "description_lang": "TEXT", "lang_type": "TEXT",
+    }.items():
+        await _add_column_if_not_exists(db, "tools", col, col_type)
+    # assets：name_lang / described_lang + lang_type
+    for col, col_type in {
+        "name_lang": "TEXT", "described_lang": "TEXT", "lang_type": "TEXT",
+    }.items():
+        await _add_column_if_not_exists(db, "assets", col, col_type)
+
+    # _b: 存量回填——原 _cn 非空 → *_lang 字典（json_object('zh', _cn)），lang_type='zh'（幂等：仅 *_lang IS NULL）
+    for table in ("prompts_role_play", "prompts_tool", "prompts_multimodal"):
+        await db.execute(f"""
+            UPDATE {table}
+            SET prompt_lang = CASE WHEN prompt_lang IS NULL AND prompt_cn IS NOT NULL
+                                   THEN json_object('zh', prompt_cn) END,
+                name_lang = CASE WHEN name_lang IS NULL AND name_cn IS NOT NULL
+                                 THEN json_object('zh', name_cn) END,
+                described_lang = CASE WHEN described_lang IS NULL AND described_cn IS NOT NULL
+                                      THEN json_object('zh', described_cn) END,
+                user_ask_lang = CASE WHEN user_ask_lang IS NULL AND user_ask_cn IS NOT NULL
+                                     THEN json_object('zh', user_ask_cn) END,
+                lang_type = CASE WHEN lang_type IS NULL AND prompt_cn IS NOT NULL
+                                 THEN 'zh' END
+            WHERE prompt_lang IS NULL AND prompt_cn IS NOT NULL
+        """)
+    await db.execute("""
+        UPDATE skills_prompt
+        SET content_lang = CASE WHEN content_lang IS NULL AND content_cn IS NOT NULL
+                                THEN json_object('zh', content_cn) END,
+            name_lang = CASE WHEN name_lang IS NULL AND name_cn IS NOT NULL
+                             THEN json_object('zh', name_cn) END,
+            lang_type = CASE WHEN lang_type IS NULL AND content_cn IS NOT NULL
+                             THEN 'zh' END
+        WHERE content_lang IS NULL AND content_cn IS NOT NULL
+    """)
+    await db.execute("""
+        UPDATE tools
+        SET name_lang = CASE WHEN name_lang IS NULL AND name_cn IS NOT NULL
+                             THEN json_object('zh', name_cn) END,
+            description_lang = CASE WHEN description_lang IS NULL AND description_cn IS NOT NULL
+                                    THEN json_object('zh', description_cn) END,
+            lang_type = CASE WHEN lang_type IS NULL AND name_cn IS NOT NULL
+                             THEN 'zh' END
+        WHERE name_lang IS NULL AND name_cn IS NOT NULL
+    """)
+    await db.execute("""
+        UPDATE assets
+        SET name_lang = CASE WHEN name_lang IS NULL AND name_cn IS NOT NULL
+                             THEN json_object('zh', name_cn) END,
+            described_lang = CASE WHEN described_lang IS NULL AND described_cn IS NOT NULL
+                                  THEN json_object('zh', described_cn) END,
+            lang_type = CASE WHEN lang_type IS NULL AND name_cn IS NOT NULL
+                             THEN 'zh' END
+        WHERE name_lang IS NULL AND name_cn IS NOT NULL
+    """)
+    logger.info("_b: 多语言列 + 存量回填完成")
+
+    # _b: prompts_all 视图重建（含 *_lang + lang_type 新列；_cn 保留向后兼容）
+    await db.execute("DROP VIEW IF EXISTS prompts_all")
+    await db.execute("""
+        CREATE VIEW prompts_all AS
+        SELECT 'role_play' AS type, id, tag, subtypes, skills_tags, name, name_cn, name_lang,
+               described, described_cn, described_lang, prompt, prompt_cn, prompt_lang,
+               user_ask, user_ask_cn, user_ask_lang, lang_type,
+               weight, version, is_fallback, created_at, updated_at
+        FROM prompts_role_play
+        UNION ALL
+        SELECT 'tool', id, tag, subtypes, skills_tags, name, name_cn, name_lang,
+               described, described_cn, described_lang, prompt, prompt_cn, prompt_lang,
+               user_ask, user_ask_cn, user_ask_lang, lang_type,
+               weight, version, is_fallback, created_at, updated_at
+        FROM prompts_tool
+        UNION ALL
+        SELECT 'multimodal', id, tag, subtypes, skills_tags, name, name_cn, name_lang,
+               described, described_cn, described_lang, prompt, prompt_cn, prompt_lang,
+               user_ask, user_ask_cn, user_ask_lang, lang_type,
+               weight, version, is_fallback, created_at, updated_at
+        FROM prompts_multimodal
+    """)
+    logger.info("_b: prompts_all 视图重建完成（含 *_lang + lang_type）")
+
     await db.commit()
     
     # 插入初始数据
@@ -531,48 +627,55 @@ async def insert_initial_data(db: aiosqlite.Connection):
     """, initial_tags)
     
     # 插入兜底Prompt - role_play
+    # _b: name_lang/described_lang/prompt_lang/user_ask_lang 存字符串字典（json_object('zh', 中文)），lang_type='zh'
     await db.execute("""
         INSERT INTO prompts_role_play 
-        (type, tag, subtypes, name, name_cn, described, described_cn, prompt, prompt_cn, user_ask, user_ask_cn, weight, is_fallback)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (type, tag, subtypes, name, name_cn, name_lang, described, described_cn, described_lang,
+         prompt, prompt_cn, prompt_lang, user_ask, user_ask_cn, user_ask_lang, lang_type, weight, is_fallback)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         "role_play", "通用", None,
-        "General Assistant", "通用助手",
-        "A helpful general assistant", "通用助手",
+        "General Assistant", "通用助手", '{"zh":"通用助手"}',
+        "A helpful general assistant", "通用助手", '{"zh":"通用助手"}',
         "You are a helpful assistant. Answer the user's request professionally and accurately.",
         "你是一个有用的助手。专业且准确地回答用户的请求。",
-        "Help me with my request", "帮我处理我的请求",
-        0.1, 1
+        '{"zh":"你是一个有用的助手。专业且准确地回答用户的请求。"}',
+        "Help me with my request", "帮我处理我的请求", '{"zh":"帮我处理我的请求"}',
+        "zh", 0.1, 1
     ))
     
     # 插入兜底Prompt - tool
     await db.execute("""
         INSERT INTO prompts_tool 
-        (type, tag, subtypes, name, name_cn, described, described_cn, prompt, prompt_cn, user_ask, user_ask_cn, weight, is_fallback)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (type, tag, subtypes, name, name_cn, name_lang, described, described_cn, described_lang,
+         prompt, prompt_cn, prompt_lang, user_ask, user_ask_cn, user_ask_lang, lang_type, weight, is_fallback)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         "tool", "通用", None,
-        "General Tool", "通用工具",
-        "A versatile AI tool", "多功能AI工具",
+        "General Tool", "通用工具", '{"zh":"通用工具"}',
+        "A versatile AI tool", "多功能AI工具", '{"zh":"多功能AI工具"}',
         "You are a versatile AI tool. Execute the given task accurately and efficiently.",
         "你是一个多功能AI工具。准确高效地执行给定任务。",
-        "Execute my task", "执行我的任务",
-        0.1, 1
+        '{"zh":"你是一个多功能AI工具。准确高效地执行给定任务。"}',
+        "Execute my task", "执行我的任务", '{"zh":"执行我的任务"}',
+        "zh", 0.1, 1
     ))
     
     # 插入兜底Prompt - multimodal
     await db.execute("""
         INSERT INTO prompts_multimodal 
-        (type, tag, subtypes, name, name_cn, described, described_cn, prompt, prompt_cn, user_ask, user_ask_cn, weight, is_fallback, is_template)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (type, tag, subtypes, name, name_cn, name_lang, described, described_cn, described_lang,
+         prompt, prompt_cn, prompt_lang, user_ask, user_ask_cn, user_ask_lang, lang_type, weight, is_fallback, is_template)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         "multimodal", "通用", None,
-        "General Image Prompt Generator", "通用图像提示词生成器",
-        "A general image prompt generator", "通用图像提示词生成器",
+        "General Image Prompt Generator", "通用图像提示词生成器", '{"zh":"通用图像提示词生成器"}',
+        "A general image prompt generator", "通用图像提示词生成器", '{"zh":"通用图像提示词生成器"}',
         "Generate an image prompt based on the description: {{user_ask}}",
         "根据描述生成图像提示词：{{user_ask}}",
-        "Generate an image", "生成一张图片",
-        0.1, 1, 1
+        '{"zh":"根据描述生成图像提示词：{{user_ask}}"}',
+        "Generate an image", "生成一张图片", '{"zh":"生成一张图片"}',
+        "zh", 0.1, 1, 1
     ))
     
     await db.commit()
