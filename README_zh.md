@@ -96,6 +96,7 @@ curl http://localhost:13156/health
 | **相位自适应** | 传入相位描述 → LLM 理解语义 → 动态生成该相位的专属策略，不再依赖预制模板 |
 | **多语言契约（v0.1.2_b）** | 请求带 `lang` → `*_lang` 字典按语言过滤输出；全语种支持，语言可控 |
 | **结构化技能（v0.1.2_b）** | `skills[]` 结构化返回（key/name/content/tags），供 pk/sl 直接消费，不再靠 LLM 猜 |
+| **相位策略包（v0.1.2_b）** | 相位分支返回结构化策略包（prompt+tools+skills+assets+按 lang），保持单相位定位，供 pk 多次调用扩展整树 |
 | **技能分片跨 Prompt 复用** | skills_prompt 独立表，一条 skill 可被多条 Prompt 引用 |
 | **自动摄取替代手动维护** | JSONL 预处理 + 管理页面上传，UPSERT 幂等入库 |
 

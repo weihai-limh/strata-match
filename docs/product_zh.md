@@ -91,6 +91,7 @@ curl http://localhost:13156/health
 | **自动摄取替代手动维护** | JSONL → UPSERT，review_status 四态 |
 | **多语言策略（v0.1.2_b）** | 请求带 `lang` → `*_lang` 字典按语言过滤输出对应语言的策略；全语种支持，语言可控 |
 | **结构化技能（v0.1.2_b）** | `skills[]` 结构化返回（key/name/content/tags），供 pk/sl 直接消费 |
+| **相位策略包（v0.1.2_b）** | 相位分支返回结构化策略包（prompt+tools+skills+assets+按 lang），保持单相位定位；pk 多次调用扩展整棵相位树 |
 
 
 ---

@@ -133,6 +133,14 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 
 ```json
 {
+  "user_ask": "在相位模式下撰写视频脚本",
+  "lang": "zh",
+  "phase": {"name": "脚本", "description": "撰写完整视频脚本，含口播文案、画面描述、转场标记"}
+}
+```
+
+```json
+{
   "user_ask": "帮我写一份智能家居项目的商业计划书",
   "lang": "zh"
 }
@@ -207,6 +215,41 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
   ]
 }
 ```
+
+**相位分支响应示例（v0.1.2 / v0.1.2_b）**：
+
+```json
+{
+  "primary_prompt": "你是一个视频脚本创作专家，当前处于「脚本」相位。你的任务是：\n1. 撰写口播文案...（按 lang=zh 生成的中文策略）",
+  "candidates": [],
+  "matched_tags": ["脚本", "视频"],
+  "matched_skills_tags": ["script_writing"],
+  "user_ask": "在相位模式下撰写视频脚本",
+  "category": "role_play",
+  "subtype": "document_writing",
+  "compose_info": {
+    "template_id": null,
+    "template_name": null,
+    "composed_by_llm": true
+  },
+  "assets": [],
+  "tools": [],
+  "skills": [
+    {
+      "key": "script_writing",
+      "name": "脚本写作",
+      "content": "视频脚本的结构化写法...",
+      "tags": "script_writing"
+    }
+  ]
+}
+```
+
+> **相位语义（v0.1.2_b）**：
+> - `primary_prompt` 按 `lang` 由 LLM 生成（`PHASE_STRATEGY_TEMPLATE` 加 `lang` 占位）；
+> - 响应含结构化 `skills[]`（`query_with_phase` 也返回，供 pk 消费）；
+> - **sm 保持单相位定位**（不产整棵相位树，认知隔离+P_ctrl）；pk 的 `PhasePlanPlanner` 多次调用 sm（每相位取一次策略包）生成/扩展整树；
+> - **相位回退 lang 透传**：相位分支 5 处回退（3 处 `find_best_prompt` + 2 处 `_get_fallback_response`）均透传 `lang`，保证降级路径语言一致。
 
 **响应字段说明**：
 

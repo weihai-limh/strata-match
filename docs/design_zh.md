@@ -177,7 +177,31 @@ strata-match 是一个**策略供应引擎 + 多 tc 聚合目录**——输入�
   └── 返回增强后的策略响应（含 tool_tasks 异步属性表达，v0.1.2_a；skills[] 结构化，v0.1.2_b）
 ```
 
-### 4.1.1 错误与降级路径
+### 4.1.1 相位供应结构化策略包（B 线，v0.1.2_b）
+
+> **核心定位**：sm 保持**单相位定位**（认知隔离+P_ctrl，tc 体系框架），为相位机制（pk）供应结构化策略包。相位树由 pk 的 `PhasePlanPlanner` 多次调用 sm 生成/扩展。
+
+**sm 相位供应的三条硬约束（为什么如此）**：
+
+| 约束 | 含义 | 代码 |
+|------|------|------|
+| **单相位**（不产整树） | sm 每次按一个相位意图返回**一个相位**的策略包；pk 多次调用扩展整树 | `query_with_phase`（`match_service.py:409`） |
+| **结构化** | 返回 prompt + tools[] + skills[] + assets[]（结构化素材，供 pk `PhaseDef` 注入，不再靠 LLM 猜） | `QueryResponse.skills`（schemas.py） |
+| **多语言** | 相位分支 LLM 按 `lang` 生成（`PHASE_STRATEGY_TEMPLATE` 加 `lang` 占位） | `query_with_phase` fill_template |
+
+**相位 5 处回退 lang 透传**（降级路径语言一致）：
+
+| 回退点 | 代码位置 | 调用 |
+|---|---|---|
+| 模糊相位兜底 | `:428` | `find_best_prompt` |
+| 标签化空 | `:447` | `_get_fallback_response` |
+| 无匹配 Prompt | `:457` | `_get_fallback_response` |
+| LLM 生成失败 | `:506` | `find_best_prompt` |
+| 异常兜底 | `:553` | `find_best_prompt` |
+
+> 消费方（pk/sl）的 `SmSeam` 升级适配见 `CONSUMER_ADAPT_V0_1_2_b_zh.md`（非本 sm 设计范围）。
+
+### 4.1.2 错误与降级路径
 
 | 场景 | 行为 |
 |------|------|
