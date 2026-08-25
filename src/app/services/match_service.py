@@ -39,6 +39,32 @@ Generate a directly usable System Prompt that includes:
 Reply in the same language as the user's request."""
 
 
+# V0.1.2_b: 多语言取值工具函数（lang_type 分号语种集合 + *_lang 字符串字典，lang 作 key 过滤）
+def _resolve_lang_value(
+    fallback: Optional[str],
+    lang_type: Optional[str],
+    lang_dict: Optional[str],
+    lang: str = "en",
+) -> str:
+    """按 lang 从 *_lang 字符串字典过滤取值；未命中/lang_type 缺失/字典损坏 → 回退 fallback。
+
+    - lang_type: 分号分隔的语种集合（如 "ja;zh"）
+    - lang_dict: 语言→内容字符串字典（如 '{"ja":"...","zh":"..."}'）
+    - lang: 请求语言（缺省默认 en）
+    - lang 在 lang_type 集合内且 lang_dict[lang] 存在 → 取之；否则回退 fallback
+    """
+    if lang_type and lang_dict:
+        try:
+            langs = {x.strip() for x in lang_type.split(";") if x.strip()}
+            if lang in langs:
+                d = json.loads(lang_dict)
+                if isinstance(d, dict) and d.get(lang):
+                    return d[lang]
+        except (json.JSONDecodeError, TypeError):
+            pass
+    return fallback or ""
+
+
 class MatchService:
     """匹配服务类"""
     

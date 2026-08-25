@@ -42,6 +42,7 @@ class PhaseRequest(BaseModel):
 class QueryRequest(BaseModel):
     """查询请求模型"""
     user_ask: str = Field(..., min_length=1, description="用户原始意图")
+    lang: Optional[str] = Field(None, description="V0.1.2_b: 请求语言，可选，缺省默认 en")
     types: Optional[PromptType] = Field(None, description="Prompt类型，可选")
     subtypes: Optional[str] = Field(None, description="子类型，可选")
     asset_subtypes: Optional[List[str]] = Field(None, description="Assets子类型过滤，可选")
