@@ -200,8 +200,8 @@ class PromptService:
         
         query = f"""
             INSERT INTO prompts_{prompt_type}
-            (type, tag, subtypes, skills_tags, name, name_cn, described, described_cn,
-             prompt, prompt_cn, user_ask, user_ask_cn, weight, is_fallback,
+            (type, tag, subtypes, skills_tags, name, name_lang, described, described_lang,
+             prompt, prompt_lang, user_ask, user_ask_lang, weight, is_fallback,
              created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
@@ -212,13 +212,13 @@ class PromptService:
             prompt.subtypes,
             prompt.skills_tags,
             prompt.name,
-            prompt.name_cn,
+            prompt.name_lang,
             prompt.described,
-            prompt.described_cn,
+            prompt.described_lang,
             prompt.prompt,
-            prompt.prompt_cn,
+            prompt.prompt_lang,
             prompt.user_ask,
-            prompt.user_ask_cn,
+            prompt.user_ask_lang,
             prompt.weight,
             prompt.is_fallback,
             now,
@@ -288,33 +288,33 @@ class PromptService:
             update_fields.append("name = ?")
             params.append(prompt.name)
         
-        if prompt.name_cn is not None:
-            update_fields.append("name_cn = ?")
-            params.append(prompt.name_cn)
+        if prompt.name_lang is not None:
+            update_fields.append("name_lang = ?")
+            params.append(prompt.name_lang)
         
         if prompt.described is not None:
             update_fields.append("described = ?")
             params.append(prompt.described)
         
-        if prompt.described_cn is not None:
-            update_fields.append("described_cn = ?")
-            params.append(prompt.described_cn)
+        if prompt.described_lang is not None:
+            update_fields.append("described_lang = ?")
+            params.append(prompt.described_lang)
         
         if prompt.prompt is not None:
             update_fields.append("prompt = ?")
             params.append(prompt.prompt)
         
-        if prompt.prompt_cn is not None:
-            update_fields.append("prompt_cn = ?")
-            params.append(prompt.prompt_cn)
+        if prompt.prompt_lang is not None:
+            update_fields.append("prompt_lang = ?")
+            params.append(prompt.prompt_lang)
         
         if prompt.user_ask is not None:
             update_fields.append("user_ask = ?")
             params.append(prompt.user_ask)
         
-        if prompt.user_ask_cn is not None:
-            update_fields.append("user_ask_cn = ?")
-            params.append(prompt.user_ask_cn)
+        if prompt.user_ask_lang is not None:
+            update_fields.append("user_ask_lang = ?")
+            params.append(prompt.user_ask_lang)
         
         if prompt.weight is not None:
             update_fields.append("weight = ?")

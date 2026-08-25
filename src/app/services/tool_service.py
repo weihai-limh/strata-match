@@ -108,12 +108,10 @@ class ToolService:
             results.append(ToolResponse(
                 id=tool_dict["id"],
                 name=tool_dict["name"],
-                name_cn=tool_dict.get("name_cn"),
                 name_lang=tool_dict.get("name_lang"),   # _b: 完整字典，供管理端看全量
                 type=tool_dict["type"],
                 subtype=tool_dict["subtype"],
                 description=tool_dict.get("description"),
-                description_cn=tool_dict.get("description_cn"),
                 description_lang=tool_dict.get("description_lang"),  # _b: 完整字典
                 lang_type=tool_dict.get("lang_type"),   # _b: 分号语种声明
                 definition=definition,
@@ -199,11 +197,11 @@ class ToolService:
             items.append(ToolResponse(
                 id=tool_dict["id"],
                 name=tool_dict["name"],
-                name_cn=tool_dict.get("name_cn"),
+                name_lang=tool_dict.get("name_lang"),
                 type=tool_dict["type"],
                 subtype=tool_dict["subtype"],
                 description=tool_dict.get("description"),
-                description_cn=tool_dict.get("description_cn"),
+                description_lang=tool_dict.get("description_lang"),
                 definition=definition,
                 examples=examples,
                 tags=tool_tags,
@@ -255,11 +253,11 @@ class ToolService:
         return ToolResponse(
             id=tool_dict["id"],
             name=tool_dict["name"],
-            name_cn=tool_dict.get("name_cn"),
+            name_lang=tool_dict.get("name_lang"),
             type=tool_dict["type"],
             subtype=tool_dict["subtype"],
             description=tool_dict.get("description"),
-            description_cn=tool_dict.get("description_cn"),
+            description_lang=tool_dict.get("description_lang"),
             definition=definition,
             examples=examples,
             tags=tool_tags,
@@ -304,11 +302,11 @@ class ToolService:
         return ToolResponse(
             id=tool_dict["id"],
             name=tool_dict["name"],
-            name_cn=tool_dict.get("name_cn"),
+            name_lang=tool_dict.get("name_lang"),
             type=tool_dict["type"],
             subtype=tool_dict["subtype"],
             description=tool_dict.get("description"),
-            description_cn=tool_dict.get("description_cn"),
+            description_lang=tool_dict.get("description_lang"),
             definition=definition,
             examples=examples,
             tags=tool_tags,
@@ -367,14 +365,14 @@ class ToolService:
         
         # 插入工具记录
         cursor = await db.execute("""
-            INSERT INTO tools (name, name_cn, type, subtype, description, description_cn, definition, examples, weight)
+            INSERT INTO tools (name, name_lang, type, subtype, description, description_lang, definition, examples, weight)
             VALUES (?, ?, 'tool', ?, ?, ?, ?, ?, ?)
         """, [
             tool.name,
-            tool.name_cn,
+            tool.name_lang,
             tool.subtype.value,
             tool.description,
-            tool.description_cn,
+            tool.description_lang,
             definition_json,
             examples_json,
             tool.weight
@@ -428,9 +426,9 @@ class ToolService:
             update_fields.append("name = ?")
             params.append(tool.name)
         
-        if tool.name_cn is not None:
-            update_fields.append("name_cn = ?")
-            params.append(tool.name_cn)
+        if tool.name_lang is not None:
+            update_fields.append("name_lang = ?")
+            params.append(tool.name_lang)
         
         if tool.subtype is not None:
             update_fields.append("subtype = ?")
@@ -440,9 +438,9 @@ class ToolService:
             update_fields.append("description = ?")
             params.append(tool.description)
         
-        if tool.description_cn is not None:
-            update_fields.append("description_cn = ?")
-            params.append(tool.description_cn)
+        if tool.description_lang is not None:
+            update_fields.append("description_lang = ?")
+            params.append(tool.description_lang)
         
         if tool.definition is not None:
             update_fields.append("definition = ?")

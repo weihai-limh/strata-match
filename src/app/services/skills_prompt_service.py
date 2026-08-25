@@ -54,9 +54,9 @@ class SkillsPromptService:
         db = await get_db()
         now = datetime.utcnow().isoformat()
         cursor = await db.execute(
-            """INSERT INTO skills_prompt (key, name_cn, name_en, content, applicable_subtypes, tags, weight, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (data.key, data.name_cn, data.name_en, data.content,
+            """INSERT INTO skills_prompt (key, name_lang, name_en, content, content_lang, applicable_subtypes, tags, weight, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (data.key, data.name_lang, data.name_en, data.content, data.content_lang,
              data.applicable_subtypes, data.tags, data.weight, now, now)
         )
         await db.commit()
@@ -73,7 +73,7 @@ class SkillsPromptService:
 
         fields = []
         params = []
-        for k in ["key", "name_cn", "name_en", "content", "applicable_subtypes", "tags", "weight", "is_active"]:
+        for k in ["key", "name_lang", "name_en", "content", "content_lang", "applicable_subtypes", "tags", "weight", "is_active"]:
             val = getattr(data, k, None)
             if val is not None:
                 fields.append(f"{k} = ?")

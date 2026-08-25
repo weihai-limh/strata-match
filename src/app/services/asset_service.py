@@ -110,12 +110,10 @@ class AssetService:
             results.append(AssetResponse(
                 id=asset_dict["id"],
                 name=asset_dict["name"],
-                name_cn=asset_dict.get("name_cn"),
                 name_lang=name_lang,
                 type=asset_dict["type"],
                 subtype=asset_dict["subtype"],
                 described=asset_dict.get("described"),
-                described_cn=asset_dict.get("described_cn"),
                 described_lang=described_lang,
                 lang_type=asset_dict.get("lang_type"),
                 tags=asset_dict["tags"],
@@ -202,11 +200,11 @@ class AssetService:
         return AssetResponse(
             id=asset_dict["id"],
             name=asset_dict["name"],
-            name_cn=asset_dict.get("name_cn"),
+            name_lang=asset_dict.get("name_lang"),
             type=asset_dict["type"],
             subtype=asset_dict["subtype"],
             described=asset_dict.get("described"),
-            described_cn=asset_dict.get("described_cn"),
+            described_lang=asset_dict.get("described_lang"),
             tags=self._parse_tags(asset_dict.get("tags", "")),
             url=asset_dict["url"],
             icon=asset_dict.get("icon"),
@@ -243,11 +241,11 @@ class AssetService:
         return AssetResponse(
             id=asset_dict["id"],
             name=asset_dict["name"],
-            name_cn=asset_dict.get("name_cn"),
+            name_lang=asset_dict.get("name_lang"),
             type=asset_dict["type"],
             subtype=asset_dict["subtype"],
             described=asset_dict.get("described"),
-            described_cn=asset_dict.get("described_cn"),
+            described_lang=asset_dict.get("described_lang"),
             tags=self._parse_tags(asset_dict.get("tags", "")),
             url=asset_dict["url"],
             icon=asset_dict.get("icon"),
@@ -335,11 +333,11 @@ class AssetService:
             items.append(AssetResponse(
                 id=asset_dict["id"],
                 name=asset_dict["name"],
-                name_cn=asset_dict.get("name_cn"),
+                name_lang=asset_dict.get("name_lang"),
                 type=asset_dict["type"],
                 subtype=asset_dict["subtype"],
                 described=asset_dict.get("described"),
-                described_cn=asset_dict.get("described_cn"),
+                described_lang=asset_dict.get("described_lang"),
                 tags=self._parse_tags(asset_dict.get("tags", "")),
                 url=asset_dict["url"],
                 icon=asset_dict.get("icon"),
@@ -375,11 +373,11 @@ class AssetService:
         metadata_str = json.dumps(asset.metadata) if asset.metadata else None
         
         cursor = await db.execute("""
-            INSERT INTO assets (name, name_cn, type, subtype, described, described_cn, tags, url, icon, metadata, weight)
+            INSERT INTO assets (name, name_lang, type, subtype, described, described_lang, tags, url, icon, metadata, weight)
             VALUES (?, ?, 'assets', ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            asset.name, asset.name_cn, asset.subtype,
-            asset.described, asset.described_cn,
+            asset.name, asset.name_lang, asset.subtype,
+            asset.described, asset.described_lang,
             tags_str, asset.url, asset.icon,
             metadata_str, asset.weight
         ))
@@ -431,9 +429,9 @@ class AssetService:
             update_fields.append("name = ?")
             params.append(asset.name)
         
-        if asset.name_cn is not None:
-            update_fields.append("name_cn = ?")
-            params.append(asset.name_cn)
+        if asset.name_lang is not None:
+            update_fields.append("name_lang = ?")
+            params.append(asset.name_lang)
         
         if asset.subtype is not None:
             update_fields.append("subtype = ?")
@@ -443,9 +441,9 @@ class AssetService:
             update_fields.append("described = ?")
             params.append(asset.described)
         
-        if asset.described_cn is not None:
-            update_fields.append("described_cn = ?")
-            params.append(asset.described_cn)
+        if asset.described_lang is not None:
+            update_fields.append("described_lang = ?")
+            params.append(asset.described_lang)
         
         if asset.tags is not None:
             update_fields.append("tags = ?")

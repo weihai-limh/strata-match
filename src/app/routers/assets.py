@@ -79,7 +79,7 @@ async def create_asset(asset: AssetCreate):
     创建Assets资源
     
     - **name**: 资源名称（必填）
-    - **name_cn**: 中文名称（可选）
+    - **name_lang**: 语言→内容完整字典（可选，如 {"zh":"中文名"}）
     - **subtype**: 子类型（必填）：image_pose/image_depth/image_style
     - **tags**: 标签列表（必填）
     - **url**: 资源URL（必填）

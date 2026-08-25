@@ -79,10 +79,10 @@ async def create_tool(tool: ToolCreate):
     创建工具
     
     - **name**: 工具名称（必填，唯一）
-    - **name_cn**: 中文名称（可选）
+    - **name_lang**: 语言→内容完整字典（可选，如 {"zh":"中文名"}）
     - **subtype**: 子类型（必填）：textcli/mcp/api/sdk
-    - **description**: 英文描述（可选）
-    - **description_cn**: 中文描述（可选）
+    - **description**: 描述（可选）
+    - **description_lang**: 语言→内容完整字典（可选）
     - **definition**: 工具定义（必填，JSON对象）
     - **examples**: 使用示例（可选，字符串数组）
     - **tags**: 标签列表（必填）

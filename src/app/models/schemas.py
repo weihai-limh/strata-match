@@ -65,13 +65,11 @@ class AssetResponse(BaseModel):
     """Asset响应模型"""
     id: int
     name: str
-    name_cn: Optional[str] = None
-    name_lang: Optional[str] = Field(None, description="_b: 完整字典（DB *_lang 列原样），供管理端看全量")
+    name_lang: Optional[str] = Field(None, description="_b: 语言→内容完整字典（DB *_lang 列原样）")
     type: str
     subtype: str
     described: Optional[str] = None
-    described_cn: Optional[str] = None
-    described_lang: Optional[str] = Field(None, description="_b: 完整字典（DB *_lang 列原样）")
+    described_lang: Optional[str] = Field(None, description="_b: 语言→内容完整字典（DB *_lang 列原样）")
     lang_type: Optional[str] = Field(None, description="_b: 分号分隔语种声明（如 zh）")
     tags: List[str] = Field(default_factory=list, description="标签列表")
     url: str
@@ -85,10 +83,10 @@ class AssetResponse(BaseModel):
 class AssetCreate(BaseModel):
     """创建Asset请求"""
     name: str = Field(..., min_length=1, max_length=100, description="资源名称")
-    name_cn: Optional[str] = Field(None, max_length=100, description="中文名称")
+    name_lang: Optional[str] = Field(None, max_length=500, description="_b: 语言→内容完整字典（如 {\"zh\":\"中文名\"}）")
     subtype: str = Field(..., description="子类型：image_pose/image_depth/image_style")
     described: Optional[str] = Field(None, max_length=500, description="英文描述")
-    described_cn: Optional[str] = Field(None, max_length=500, description="中文描述")
+    described_lang: Optional[str] = Field(None, max_length=1000, description="_b: 语言→内容完整字典")
     tags: List[str] = Field(..., min_length=1, description="标签列表")
     url: str = Field(..., description="资源URL")
     icon: Optional[str] = Field(None, description="图标/缩略图URL")
@@ -99,10 +97,10 @@ class AssetCreate(BaseModel):
 class AssetUpdate(BaseModel):
     """更新Asset请求"""
     name: Optional[str] = Field(None, min_length=1, max_length=100)
-    name_cn: Optional[str] = Field(None, max_length=100)
+    name_lang: Optional[str] = Field(None, max_length=500, description="_b: 语言→内容完整字典")
     subtype: Optional[str] = None
     described: Optional[str] = Field(None, max_length=500)
-    described_cn: Optional[str] = Field(None, max_length=500)
+    described_lang: Optional[str] = Field(None, max_length=1000, description="_b: 语言→内容完整字典")
     tags: Optional[List[str]] = None
     url: Optional[str] = None
     icon: Optional[str] = None
@@ -123,10 +121,10 @@ class AssetListResponse(BaseModel):
 class TextcliToolCompact(BaseModel):
     """textcli工具精简格式"""
     name: str
-    name_cn: Optional[str] = None
+    name_lang: Optional[str] = None
     command: str
     description: Optional[str] = None
-    description_cn: Optional[str] = None
+    description_lang: Optional[str] = None
     params: List[str] = Field(default_factory=list, description="从command模板推导的参数列表")
     examples: Optional[List[str]] = None
     tags: List[str] = Field(default_factory=list)
@@ -137,9 +135,9 @@ class TextcliToolCompact(BaseModel):
 class McpToolCompact(BaseModel):
     """mcp工具精简格式（完整JSON Schema）"""
     name: str
-    name_cn: Optional[str] = None
+    name_lang: Optional[str] = None
     description: Optional[str] = None
-    description_cn: Optional[str] = None
+    description_lang: Optional[str] = None
     definition: dict
     tags: List[str] = Field(default_factory=list)
     weight: float = 1.0
@@ -239,14 +237,14 @@ class PromptBase(BaseModel):
     tag: str = Field(..., min_length=1, description="逗号分隔的标签")
     subtypes: Optional[str] = Field(None, max_length=100, description="子类型")
     skills_tags: Optional[str] = Field(None, description="Skills标签，JSON数组格式")
-    name: Optional[str] = Field(None, max_length=100, description="英文名")
-    name_cn: Optional[str] = Field(None, max_length=100, description="中文名")
-    described: Optional[str] = Field(None, max_length=500, description="英文简介")
-    described_cn: Optional[str] = Field(None, max_length=500, description="中文简介")
-    prompt: str = Field(..., min_length=1, description="英文提示词正文")
-    prompt_cn: Optional[str] = Field(None, description="中文提示词")
-    user_ask: Optional[str] = Field(None, max_length=500, description="使用示例英文")
-    user_ask_cn: Optional[str] = Field(None, max_length=500, description="使用示例中文")
+    name: Optional[str] = Field(None, max_length=100, description="名称（兜底语言）")
+    name_lang: Optional[str] = Field(None, max_length=500, description="_b: 语言→内容完整字典")
+    described: Optional[str] = Field(None, max_length=500, description="简介（兜底语言）")
+    described_lang: Optional[str] = Field(None, max_length=1000, description="_b: 语言→内容完整字典")
+    prompt: str = Field(..., min_length=1, description="提示词正文（兜底语言）")
+    prompt_lang: Optional[str] = Field(None, description="_b: 语言→内容完整字典")
+    user_ask: Optional[str] = Field(None, max_length=500, description="使用示例（兜底语言）")
+    user_ask_lang: Optional[str] = Field(None, max_length=1000, description="_b: 语言→内容完整字典")
 
 
 class PromptCreate(PromptBase):
@@ -261,13 +259,13 @@ class PromptUpdate(BaseModel):
     subtypes: Optional[str] = Field(None, max_length=100)
     skills_tags: Optional[str] = Field(None, description="Skills标签，JSON数组格式")
     name: Optional[str] = Field(None, max_length=100)
-    name_cn: Optional[str] = Field(None, max_length=100)
+    name_lang: Optional[str] = Field(None, max_length=500)
     described: Optional[str] = Field(None, max_length=500)
-    described_cn: Optional[str] = Field(None, max_length=500)
+    described_lang: Optional[str] = Field(None, max_length=1000)
     prompt: Optional[str] = Field(None, min_length=1)
-    prompt_cn: Optional[str] = None
+    prompt_lang: Optional[str] = None
     user_ask: Optional[str] = Field(None, max_length=500)
-    user_ask_cn: Optional[str] = Field(None, max_length=500)
+    user_ask_lang: Optional[str] = Field(None, max_length=1000)
     weight: Optional[float] = Field(None, ge=0)
     is_fallback: Optional[int] = Field(None, ge=0, le=1)
     expected_version: Optional[int] = Field(None, description="期望版本号，用于乐观锁")
@@ -320,13 +318,11 @@ class ToolResponse(BaseModel):
     """工具响应模型"""
     id: int
     name: str
-    name_cn: Optional[str] = None
-    name_lang: Optional[str] = Field(None, description="_b: 完整字典（DB *_lang 列原样），供管理端看全量")
+    name_lang: Optional[str] = Field(None, description="_b: 语言→内容完整字典（DB *_lang 列原样）")
     type: str
     subtype: str
     description: Optional[str] = None
-    description_cn: Optional[str] = None
-    description_lang: Optional[str] = Field(None, description="_b: 完整字典（DB *_lang 列原样）")
+    description_lang: Optional[str] = Field(None, description="_b: 语言→内容完整字典（DB *_lang 列原样）")
     lang_type: Optional[str] = Field(None, description="_b: 分号分隔语种声明（如 zh）")
     definition: dict
     examples: Optional[List[str]] = None
@@ -346,10 +342,10 @@ class ToolResponse(BaseModel):
 class ToolCreate(BaseModel):
     """创建工具请求"""
     name: str = Field(..., min_length=1, max_length=100, description="工具名称")
-    name_cn: Optional[str] = Field(None, max_length=100, description="中文名称")
+    name_lang: Optional[str] = Field(None, max_length=500, description="_b: 语言→内容完整字典（如 {\"zh\":\"中文名\"}）")
     subtype: ToolSubtype = Field(..., description="子类型：textcli/mcp/api/sdk")
     description: Optional[str] = Field(None, max_length=500, description="英文描述")
-    description_cn: Optional[str] = Field(None, max_length=500, description="中文描述")
+    description_lang: Optional[str] = Field(None, max_length=1000, description="_b: 语言→内容完整字典")
     definition: dict = Field(..., description="工具定义")
     examples: Optional[List[str]] = Field(None, description="使用示例")
     tags: List[str] = Field(..., min_length=1, description="标签列表")
@@ -359,10 +355,10 @@ class ToolCreate(BaseModel):
 class ToolUpdate(BaseModel):
     """更新工具请求"""
     name: Optional[str] = Field(None, min_length=1, max_length=100)
-    name_cn: Optional[str] = Field(None, max_length=100)
+    name_lang: Optional[str] = Field(None, max_length=500, description="_b: 语言→内容完整字典")
     subtype: Optional[ToolSubtype] = None
     description: Optional[str] = Field(None, max_length=500)
-    description_cn: Optional[str] = Field(None, max_length=500)
+    description_lang: Optional[str] = Field(None, max_length=1000, description="_b: 语言→内容完整字典")
     definition: Optional[dict] = None
     examples: Optional[List[str]] = None
     tags: Optional[List[str]] = None
@@ -384,9 +380,10 @@ class ToolListResponse(BaseModel):
 class SkillsPromptBase(BaseModel):
     """SkillsPrompt基础模型"""
     key: str = Field(..., min_length=1, max_length=100, description="Skill唯一标识")
-    name_cn: Optional[str] = Field(None, max_length=100, description="中文名称")
-    name_en: Optional[str] = Field(None, max_length=100, description="英文名称")
-    content: str = Field(..., min_length=1, description="Skill内容")
+    name_lang: Optional[str] = Field(None, max_length=500, description="_b: 语言→内容完整字典")
+    name_en: Optional[str] = Field(None, max_length=100, description="兜底名称（英文）")
+    content: str = Field(..., min_length=1, description="Skill内容（兜底语言）")
+    content_lang: Optional[str] = Field(None, description="_b: 语言→内容完整字典")
     applicable_subtypes: Optional[str] = Field(None, description="适用的PromptSubtype，逗号分隔")
     tags: Optional[str] = Field(None, max_length=200, description="标签，逗号分隔")
 
@@ -399,9 +396,10 @@ class SkillsPromptCreate(SkillsPromptBase):
 class SkillsPromptUpdate(BaseModel):
     """更新SkillsPrompt请求"""
     key: Optional[str] = Field(None, min_length=1, max_length=100)
-    name_cn: Optional[str] = Field(None, max_length=100)
+    name_lang: Optional[str] = Field(None, max_length=500)
     name_en: Optional[str] = Field(None, max_length=100)
     content: Optional[str] = Field(None, min_length=1)
+    content_lang: Optional[str] = None
     applicable_subtypes: Optional[str] = None
     tags: Optional[str] = Field(None, max_length=200)
     weight: Optional[float] = Field(None, ge=0)
