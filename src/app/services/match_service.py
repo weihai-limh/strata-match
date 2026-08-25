@@ -36,7 +36,8 @@ Generate a directly usable System Prompt that includes:
 3. Guidance on using available tools
 4. Output format requirements
 
-Reply in the same language as the user's request."""
+Reply in the same language as the user's request.
+Reply in language code: {lang}."""
 
 
 # V0.1.2_b: 多语言取值工具函数（lang_type 分号语种集合 + *_lang 字符串字典，lang 作 key 过滤）
@@ -420,6 +421,8 @@ class MatchService:
         """
         phase = request.phase
         user_ask = request.user_ask
+        # V0.1.2_b: 相位分支语言（缺省默认 en）
+        lang = request.lang or "en"
         
         # 模糊相位兜底：description 过短 → 回退检索路径
         if not phase.description or len(phase.description) < 10:
@@ -432,7 +435,8 @@ class MatchService:
                 asset_subtypes=request.asset_subtypes,
                 assets_limit=request.assets_limit,
                 tool_subtypes=request.tool_subtypes,
-                tools_limit=request.tools_limit
+                tools_limit=request.tools_limit,
+                lang=lang
             )
         
         try:
@@ -444,7 +448,7 @@ class MatchService:
             matched_tags = await llm_service.tag_user_intent(user_ask, tags)
             
             if not matched_tags:
-                return await self._get_fallback_response(user_ask, request.types.value if request.types else None)
+                return await self._get_fallback_response(user_ask, request.types.value if request.types else None, lang)
             
             # Step 2: 查找最佳匹配 Prompt
             candidates = await self._find_matching_prompts(
@@ -454,7 +458,7 @@ class MatchService:
             )
             
             if not candidates:
-                return await self._get_fallback_response(user_ask, request.types.value if request.types else None)
+                return await self._get_fallback_response(user_ask, request.types.value if request.types else None, lang)
             
             best_match = candidates[0]
             
@@ -464,7 +468,8 @@ class MatchService:
                 enhanced_result = await self._apply_skills_enhancement(
                     user_ask=user_ask,
                     candidates=candidates,
-                    best_match=best_match
+                    best_match=best_match,
+                    lang=lang
                 )
                 if enhanced_result:
                     matched_skills_tags = enhanced_result["skills_tags"]
@@ -481,6 +486,11 @@ class MatchService:
             available_tools = available_tools or []
 
             # Step 4: fill_template + LLM 生成策略
+            # V0.1.2_b: best_match prompt 按 lang 取 + fill_template 传 lang
+            reference_prompt = _resolve_lang_value(
+                best_match.get("prompt", ""), best_match.get("lang_type"),
+                best_match.get("prompt_lang"), lang,
+            ) or best_match.get("prompt", "")
             filled = fill_template(PHASE_STRATEGY_TEMPLATE, {
                 "phase_name": phase.name or "",
                 "phase_description": phase.description or "",
@@ -488,7 +498,8 @@ class MatchService:
                 "phase_gates": json.dumps(phase.gates) if phase.gates else "",
                 "user_ask": user_ask,
                 "available_tools": ", ".join(available_tools),
-                "best_match_prompt": best_match.get("prompt", "")
+                "best_match_prompt": reference_prompt,
+                "lang": lang
             })
             
             # Step 5: LLM 生成策略
@@ -510,7 +521,8 @@ class MatchService:
                     asset_subtypes=request.asset_subtypes,
                     assets_limit=request.assets_limit,
                     tool_subtypes=request.tool_subtypes,
-                    tools_limit=request.tools_limit
+                    tools_limit=request.tools_limit,
+                    lang=lang
                 )
             
             # 匹配 Assets / Tools
@@ -557,7 +569,8 @@ class MatchService:
                 asset_subtypes=request.asset_subtypes,
                 assets_limit=request.assets_limit,
                 tool_subtypes=request.tool_subtypes,
-                tools_limit=request.tools_limit
+                tools_limit=request.tools_limit,
+                lang=lang
             )
     
     async def _get_tags(
