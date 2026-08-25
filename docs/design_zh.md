@@ -1,7 +1,7 @@
 # strata-match 设计文档
 
 > **文档类型**：技术设计
-> **版本**：v0.1.2_a | **日期**：2026-08-14
+> **版本**：v0.1.2_b | **日期**：2026-08-25
 > **适用范围**：strata-match
 > **关联文档**：`product_zh.md`、`api_zh.md`
 >
@@ -112,6 +112,8 @@ strata-match 是一个**策略供应引擎 + 多 tc 聚合目录**——输入�
 | api | 完整 `definition` | 需要 HTTP 参数定义 |
 | sdk | 完整 `definition` | 需要 SDK 参数定义 |
 
+> **v0.1.2_b 多语言（`_lang`）**：`tools[]`/`assets[]` compact 响应含 `name_lang`/`description_lang`/`described_lang`（按 `lang` 过滤后的单值）；完整模型（`ToolResponse`/`AssetResponse`）含 `name_lang`/`description_lang`/`described_lang`（**完整字典**，供管理端看全量）。DB 层各资源表新增 `lang_type`（分号语种声明）+ `*_lang`（字符串字典）列，`_cn` 列迁移回填后保留。取值逻辑：`lang` 作 key 从 `*_lang` 字典过滤，未命中回退兜底 `*`。
+
 > v0.1.2 新增 `available_tools` 双源协调：工具存在性由 text-cli 静态目录发现，工具推荐由 strata-match 动态匹配。QueryRequest 新增 `available_tools: Optional[List[str]]` 字段——调用方传入当前可用工具列表，strata-match 在推荐时据此过滤。
 >
 > **v0.1.2_a B4（usage 真相源优先级）**：聚合发现值（`tc_directives`）→ 本地 `tools` 表（`usage` 列）→ command 降级（definition 剥离 `AI:` 前缀）。聚合行的 `endpoint_alias`/`estimated_time`/`is_async` 覆盖本地值后透传至 `tools[]`。
@@ -153,6 +155,12 @@ strata-match 是一个**策略供应引擎 + 多 tc 聚合目录**——输入�
   │     │           → 自动注入聚合工具相关子集（Top-N 200）；失败回退空清单
   │     └── phase is null → 检索式匹配（向下兼容）
   │
+  ├── [v0.1.2_b] 多语言
+  │     ├── QueryRequest 带 lang（缺省默认 en）
+  │     ├── 检索路径：primary_prompt/candidates/skills/兜底/多模态按 lang 从 *_lang 字典过滤
+  │     ├── 相位路径：PHASE_STRATEGY_TEMPLATE 加 lang 占位 → LLM 按 lang 生成
+  │     └── 相位 5 处回退（含 2 处 _get_fallback_response）透传 lang
+  │
   ├── 一级匹配
   │     ├── 按标签匹配 Prompt（prompt_service.py）
   │     ├── 按标签匹配 Tool（tool_service.py）
@@ -162,10 +170,11 @@ strata-match 是一个**策略供应引擎 + 多 tc 聚合目录**——输入�
   ├── 二级 skills-tags 匹配
   │     ├── LLM 从 Prompt.skills_tags 选出最相关项
   │     ├── 查 skills_prompt 表获取内容
-  │     └── 拼接至主 Prompt 末尾
-  │    代码: src/app/services/match_service.py (_apply_skills_enhancement)
+  │     ├── 拼接至主 Prompt 末尾（向后兼容字符串）
+  │     └── [v0.1.2_b] 结构化返回 skills[]（key/name/content/tags，按 lang 解析）——供 pk SmSeam 升级消费
+  │    代码: src/app/services/match_service.py (_apply_skills_enhancement → _skills_to_compact)
   │
-  └── 返回增强后的策略响应（含 tool_tasks 异步属性表达，v0.1.2_a）
+  └── 返回增强后的策略响应（含 tool_tasks 异步属性表达，v0.1.2_a；skills[] 结构化，v0.1.2_b）
 ```
 
 ### 4.1.1 错误与降级路径
@@ -254,10 +263,10 @@ src/config.yaml → Settings 模型（Pydantic）
 
 | 表 | 数据库 | 用途 |
 |----|--------|------|
-| `prompts_all` | SQLite | Prompt 统一表（含 type 字段区分 role_play/tool/multimodal） |
-| `skills_prompt` | SQLite | 技能分片（key 唯一键） |
-| `tools` + `tool_tags` | SQLite | 工具定义 + 标签关联（v0.1.2_a：+ `usage` 列，幂等迁移回填） |
-| `assets` | SQLite | 创作素材 |
+| `prompts_all` | SQLite | Prompt 统一表（含 type 字段区分 role_play/tool/multimodal；v0.1.2_b：+ `*_lang`/`lang_type` 列） |
+| `skills_prompt` | SQLite | 技能分片（key 唯一键；v0.1.2_b：+ `content_lang`/`name_lang`/`lang_type` 列） |
+| `tools` + `tool_tags` | SQLite | 工具定义 + 标签关联（v0.1.2_a：+ `usage` 列；v0.1.2_b：+ `name_lang`/`description_lang`/`lang_type`） |
+| `assets` | SQLite | 创作素材（v0.1.2_b：+ `name_lang`/`described_lang`/`lang_type`） |
 | `tags` | SQLite | 标签（含同义词） |
 | `users` | SQLite | 用户认证（sm-{uuid}） |
 | `user_memories` | SQLite | 用户持久化记忆 |
@@ -343,6 +352,7 @@ src/config.yaml → Settings 模型（Pydantic）
 | v0.1.1 | 认证 + 摄取 + 记忆 + 反馈 | 基础设施版本 |
 | v0.1.2 | 相位驱动动态策略 + fill_template 泛化 + 四项目契约对齐 | 创新版本 |
 | v0.1.2_a | tc 消费链路收敛（B 线聚合目录 + C 线 tools[] 增强 + 统一 token）+ 与 sl 交叉验证 5 项全通过 | 纠偏版本（不升版本号） |
+| v0.1.2_b | 多语言契约（lang/*_lang 字典/lang_type）+ 相位供应结构化策略包（skills[]）+ 管理面 `_cn`→`_lang` | 补强版本（不升版本号） |
 
 
 ---
@@ -401,7 +411,9 @@ curl http://localhost:13156/health
 | **精简返回** | textcli 工具只返回 name+command+description | 无需 JSON Schema |
 | **只查询不执行（v0.1.2_a 红线）** | sm 聚合 tc 目录但不发起任何执行请求 | 响应零 url / 零 token；测试锁定 |
 | **管理面刻意不对称（v0.1.2_a）** | 聚合目录直接改 DB，无管理 API | 与 sl 运行时表管理 API 不对称是有意设计（R6） |
+| **语言数据驱动（v0.1.2_b）** | `lang` 作 key 从 `*_lang` 字典过滤，语言由数据声明而非命名硬编码 | `_lang` 全语种支持，`lang_type` 分号声明语种集合 |
+| **结构化策略包（v0.1.2_b）** | sm 保持单相位定位（认知隔离+P_ctrl），响应含结构化 skills[] 供 pk 消费 | `QueryResponse.skills`；不产整棵相位树 |
 
 ---
 
-_文档版本：v1.0｜2026-08-14｜补元数据块 + 架构预留节 + V0.1.2_a（聚合目录/工具增强/token 双轨）_
+_文档版本：v1.1｜2026-08-25｜V0.1.2_b（多语言契约 lang/*_lang/lang_type + 结构化 skills[] + 管理面 _cn→_lang）_

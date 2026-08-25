@@ -94,6 +94,8 @@ curl http://localhost:13156/health
 | **一个入口获取全套策略** | 一个 `POST /api/v1/query` 同时拿到 Prompt + 技能 + 工具 + 素材 |
 | **策略自动匹配** | LLM 标签化 + 二级匹配，不需要手写 if-else |
 | **相位自适应** | 传入相位描述 → LLM 理解语义 → 动态生成该相位的专属策略，不再依赖预制模板 |
+| **多语言契约（v0.1.2_b）** | 请求带 `lang` → `*_lang` 字典按语言过滤输出；全语种支持，语言可控 |
+| **结构化技能（v0.1.2_b）** | `skills[]` 结构化返回（key/name/content/tags），供 pk/sl 直接消费，不再靠 LLM 猜 |
 | **技能分片跨 Prompt 复用** | skills_prompt 独立表，一条 skill 可被多条 Prompt 引用 |
 | **自动摄取替代手动维护** | JSONL 预处理 + 管理页面上传，UPSERT 幂等入库 |
 
@@ -165,6 +167,7 @@ strata-match/
 | v0.1 | skills-tags 二级匹配 + subtype 分类 + Job 协同 | ✅ 已发布 |
 | v0.1.1 | 自动摄取 + 用户认证 + 记忆 + 质量反馈 | ✅ 已发布 |
 | v0.1.2 | 相位驱动动态策略 + 四项目契约对齐 + 测试基建 | 🔧 代码完成，待联调 |
+| v0.1.2_b | 多语言契约（lang/*_lang/lang_type）+ 相位供应结构化策略包（skills[]）+ 管理面 _cn→_lang | ✅ 代码完成，待消费方（pk/sl）适配联调 |
 
 
 ## 许可证

@@ -1,7 +1,7 @@
 # strata-match 产品文档
 
 > **文档类型**：产品设计
-> **版本**：v0.1.2_a | **日期**：2026-08-14
+> **版本**：v0.1.2_b | **日期**：2026-08-25
 > **适用范围**：strata-match
 > **关联文档**：`design_zh.md`、`api_zh.md`
 >
@@ -71,6 +71,8 @@ curl http://localhost:13156/health
 你发了一个 `POST /api/v1/query`，strata-match 在内部做了 LLM 标签化、一级标签匹配、二级 skills-tags 精选——最终返回了 `primary_prompt`（增强后的专家人设）和 `matched_skills_tags`（选中的技能分片）。一个请求同时拿到了人设和能力增强。
 
 > v0.1.2 新增相位自适应模式：传入 `phase` 字段（含相位名和描述）→ LLM 理解相位语义 → 动态生成该相位的专属策略，不再依赖预制模板。
+>
+> v0.1.2_b 新增多语言与结构化技能：请求带 `lang` → 响应按语言过滤（`*_lang` 字典）；响应含结构化 `skills[]`（key/name/content/tags），供下游（pk/sl）直接消费，不再靠 LLM 从字符串猜技能。
 
 ---
 
@@ -87,6 +89,8 @@ curl http://localhost:13156/health
 | **统一 token（v0.1.2_a）** | 权限（token）+ 身份（user-id）双轨，先验权再归身份；`sl-{uuid}` → `sm-{uuid}` 身份映射 |
 | **技能分片跨 Prompt 复用** | skills_prompt 独立表，一条 skill 多条 Prompt 引用 |
 | **自动摄取替代手动维护** | JSONL → UPSERT，review_status 四态 |
+| **多语言策略（v0.1.2_b）** | 请求带 `lang` → `*_lang` 字典按语言过滤输出对应语言的策略；全语种支持，语言可控 |
+| **结构化技能（v0.1.2_b）** | `skills[]` 结构化返回（key/name/content/tags），供 pk/sl 直接消费 |
 
 
 ---

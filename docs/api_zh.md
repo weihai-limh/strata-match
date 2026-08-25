@@ -88,6 +88,7 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 | tools_limit | integer | 否 | 工具返回数量（默认 5） |
 | phase | object | 否 | 相位信息（v0.1.2）：含 name/description 等，触发 fill_template 动态策略生成 |
 | available_tools | array | 否 | 当前可用工具列表（v0.1.2）；v0.1.2_a：为空 + `tc.discovery=true` → 自动注入聚合工具相关子集（Top-N 200） |
+| lang | string | 否 | 请求语言（v0.1.2_b）：可选，缺省默认 `en`；`lang` 作 key 从 `*_lang` 字典过滤输出对应语言 |
 
 **请求示例**：
 
@@ -130,6 +131,13 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 }
 ```
 
+```json
+{
+  "user_ask": "帮我写一份智能家居项目的商业计划书",
+  "lang": "zh"
+}
+```
+
 **匹配语义**：
 
 | 调用方式 | 行为 | 返回重点 |
@@ -155,7 +163,15 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
   "subtype": "document_writing",
   "compose_info": null,
   "assets": [],
-  "tools": []
+  "tools": [],
+  "skills": [
+    {
+      "key": "financial_projection",
+      "name": "财务预测",
+      "content": "作为财务分析专家，你需要：1. 收入预测...",
+      "tags": "financial_projection"
+    }
+  ]
 }
 ```
 
@@ -175,11 +191,11 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
     {
       "id": 1,
       "name": "picasso_style",
-      "name_cn": "毕加索风格",
+      "name_lang": "毕加索风格",
       "type": "assets",
       "subtype": "image_style",
       "described": "毕加索立体主义风格参考图",
-      "described_cn": "毕加索立体主义风格参考图",
+      "described_lang": "毕加索立体主义风格参考图",
       "tags": ["毕加索", "picasso", "立体主义", "style"],
       "url": "https://placeholder.example.com/style/picasso.png",
       "icon": "https://placeholder.example.com/style/picasso_thumb.png",
@@ -206,16 +222,29 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 | compose_info | object | 多模态整合信息（可选） |
 | assets | array | 匹配的 Assets 资源 |
 | tools | array | 匹配的工具资源（精简格式，v0.1.2_a 增强） |
+| skills | array | **结构化技能分片（v0.1.2_b 新增）**：`{key, name, content, tags}`——按 lang 解析后的技能内容，供 pk `SmSeam` 升级消费 |
 | tool_tasks | array | 异步工具引用（v0.1.2_a，可选）：`{task_id, poll_url}`——仅表达 `is_async` 属性，不触发编排 |
+
+**skills[] 项字段（v0.1.2_b 契约锚，供 pk/sl 消费）**：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| key | string | 技能唯一标识 |
+| name | string | 按 lang 解析后的技能名称（`name_lang` 字典过滤） |
+| content | string | 按 lang 解析后的技能内容（`content_lang` 字典过滤） |
+| tags | string | 技能标签 |
 
 **tools[] 项字段（v0.1.2_a 契约锚，供 sl 消费）**：
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | id | integer | 工具 ID |
-| name | string | 工具名 |
+| name | string | 工具名（兜底语言） |
+| name_lang | string | **按 lang 过滤后的名称单值（v0.1.2_b）**：`name_lang` 字典按 `lang` 过滤，未命中回退 `name` |
 | subtype | string | textcli/mcp/api/sdk |
 | command | string | 原样透传的 tc 指令（含 `AI:` 前缀，指令优先） |
+| description | string | 描述（兜底语言） |
+| description_lang | string | **按 lang 过滤后的描述单值（v0.1.2_b）** |
 | usage | string | `domain;action` 规范标识（**纯净无前缀**，供 LLM 拼 AI: 指令）；真相源优先级：聚合发现 → 本地表 → command 降级 |
 | endpoint_alias | string | 逻辑端点名（可选，来自 tc 聚合目录，供下游路由） |
 | estimated_time | string | 耗时预估（可选，如 `"3s"`；缺失静默跳过，下游按短任务） |
@@ -262,13 +291,13 @@ GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
       "tag": "商业,计划书",
       "subtypes": "document_writing",
       "name": "Business Plan Expert",
-      "name_cn": "商业计划书专家",
+      "name_lang": "商业计划书专家",
       "described": "Professional business plan writer",
-      "described_cn": "专业商业计划书撰写助手",
+      "described_lang": "专业商业计划书撰写助手",
       "prompt": "你是一位专业的商业计划书撰写专家...",
-      "prompt_cn": "你是一位专业的商业计划书撰写专家...",
+      "prompt_lang": "你是一位专业的商业计划书撰写专家...",
       "user_ask": "Can you help me write a business plan?",
-      "user_ask_cn": "你能帮我写一份商业计划书吗？",
+      "user_ask_lang": "你能帮我写一份商业计划书吗？",
       "skills_tags": "financial_projection,market_analysis",
       "weight": 1.0,
       "version": 1,
@@ -293,14 +322,14 @@ GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
 |------|------|------|------|
 | tag | string | 是 | 逗号分隔的标签 |
 | subtypes | string | 否 | 子类型 |
-| name | string | 否 | 英文名 |
-| name_cn | string | 否 | 中文名 |
-| described | string | 否 | 英文简介 |
-| described_cn | string | 否 | 中文简介 |
-| prompt | string | 是 | 英文提示词正文 |
-| prompt_cn | string | 否 | 中文提示词 |
-| user_ask | string | 否 | 使用示例英文 |
-| user_ask_cn | string | 否 | 使用示例中文 |
+| name | string | 否 | 名称（兜底语言） |
+| name_lang | string | 否 | 语言→内容完整字典（v0.1.2_b，如 `{"zh":"商业计划书专家"}`） |
+| described | string | 否 | 简介（兜底语言） |
+| described_lang | string | 否 | 语言→内容完整字典（v0.1.2_b） |
+| prompt | string | 是 | 提示词正文（兜底语言） |
+| prompt_lang | string | 否 | 语言→内容完整字典（v0.1.2_b） |
+| user_ask | string | 否 | 使用示例（兜底语言） |
+| user_ask_lang | string | 否 | 语言→内容完整字典（v0.1.2_b） |
 | skills_tags | string | 否 | 逗号分隔的 skills_tags（v0.3） |
 | weight | float | 否 | 权重（默认 1.0） |
 | is_fallback | integer | 否 | 是否为兜底 Prompt（默认 0） |
@@ -312,9 +341,9 @@ GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
   "tag": "商业,计划书",
   "subtypes": "document_writing",
   "name": "Business Plan Expert",
-  "name_cn": "商业计划书专家",
+  "name_lang": "{\"zh\":\"商业计划书专家\"}",
   "prompt": "你是一位专业的商业计划书撰写专家...",
-  "prompt_cn": "你是一位专业的商业计划书撰写专家...",
+  "prompt_lang": "{\"zh\":\"你是一位专业的商业计划书撰写专家...\"}",
   "skills_tags": "financial_projection,market_analysis",
   "weight": 1.0
 }
@@ -365,9 +394,10 @@ GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
     {
       "id": 1,
       "key": "financial_projection",
-      "name_cn": "财务预测技能",
+      "name_lang": "{\"zh\":\"财务预测技能\"}",
       "name_en": "Financial Projection",
       "content": "作为财务分析专家，你需要：\n1. 收入预测...",
+      "content_lang": "{\"zh\":\"作为财务分析专家，你需要：...\"}",
       "applicable_subtypes": "document_writing",
       "tags": "financial_projection",
       "weight": 1.0,
@@ -392,9 +422,10 @@ GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | key | string | 是 | Skill 唯一标识（如 financial_projection） |
-| name_cn | string | 否 | 中文名称 |
-| name_en | string | 否 | 英文名称 |
-| content | string | 是 | 技能分片内容正文 |
+| name_lang | string | 否 | 语言→内容完整字典（v0.1.2_b，如 `{"zh":"财务预测技能"}`） |
+| name_en | string | 否 | 兜底名称（英文） |
+| content | string | 是 | 技能分片内容正文（兜底语言） |
+| content_lang | string | 否 | 语言→内容完整字典（v0.1.2_b） |
 | applicable_subtypes | string | 否 | 适用子类型（逗号分隔） |
 | tags | string | 否 | 标签（逗号分隔） |
 | weight | float | 否 | 权重（默认 1.0） |
@@ -498,11 +529,11 @@ GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| name | string | 是 | 资源名称 |
-| name_cn | string | 否 | 中文名称 |
+| name | string | 是 | 资源名称（兜底语言） |
+| name_lang | string | 否 | 语言→内容完整字典（v0.1.2_b，如 `{"zh":"毕加索风格"}`） |
 | subtype | string | 是 | 子类型：image_pose/image_depth/image_style |
-| described | string | 否 | 英文描述 |
-| described_cn | string | 否 | 中文描述 |
+| described | string | 否 | 描述（兜底语言） |
+| described_lang | string | 否 | 语言→内容完整字典（v0.1.2_b） |
 | tags | array | 是 | 标签列表 |
 | url | string | 是 | 资源 URL |
 | icon | string | 否 | 图标/缩略图 URL |
@@ -545,11 +576,11 @@ GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
 
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| name | string | 是 | 工具名称（唯一） |
-| name_cn | string | 否 | 中文名称 |
+| name | string | 是 | 工具名称（唯一，兜底语言） |
+| name_lang | string | 否 | 语言→内容完整字典（v0.1.2_b，如 `{"zh":"数学计算"}`） |
 | subtype | string | 是 | 子类型：textcli/mcp/api/sdk |
-| description | string | 否 | 英文描述 |
-| description_cn | string | 否 | 中文描述 |
+| description | string | 否 | 描述（兜底语言） |
+| description_lang | string | 否 | 语言→内容完整字典（v0.1.2_b） |
 | definition | object | 是 | 工具定义 |
 | examples | array | 否 | 使用示例 |
 | tags | array | 是 | 标签列表 |
@@ -973,5 +1004,6 @@ A: 支持 OpenAI API 兼容的所有 LLM（默认使用 DeepSeek），包括：
 
 ---
 
-*文档版本：v1.0*
-*更新时间：2026-08-14 | v0.1.2_a：token 双轨 / query 移出豁免 / tools[] 契约锚增强 / tool_tasks*
+*文档版本：v1.1*
+*更新时间：2026-08-25 | v0.1.2_b：lang 参数 / skills[] 结构化 / *_lang 多语言字典 / CRUD 模型 _cn→_lang*
+*v0.1.2_a：token 双轨 / query 移出豁免 / tools[] 契约锚增强 / tool_tasks*
