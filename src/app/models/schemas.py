@@ -172,6 +172,14 @@ class ToolTaskRef(BaseModel):
     poll_url: str       # 轮询端点
 
 
+class SkillsCompactResponse(BaseModel):
+    """_b: 结构化技能（供 pk SmSeam 升级消费）"""
+    key: str = Field(..., description="技能 key")
+    name: Optional[str] = Field(None, description="按 lang 解析后的技能名称")
+    content: str = Field("", description="按 lang 解析后的技能内容")
+    tags: Optional[str] = Field(None, description="技能标签")
+
+
 class QueryResponse(BaseModel):
     """查询响应模型"""
     primary_prompt: str = Field(..., description="主要推荐的Prompt")
@@ -185,6 +193,7 @@ class QueryResponse(BaseModel):
     assets: List[AssetResponse] = Field(default_factory=list, description="匹配的Assets资源")
     tools: List[ToolCompactResponse] = Field(default_factory=list, description="匹配的工具资源")
     tool_tasks: Optional[List[ToolTaskRef]] = Field(None, description="_a: 异步工具引用（默认 None，仅表达异步属性）")
+    skills: List[SkillsCompactResponse] = Field(default_factory=list, description="_b: 结构化技能（pk SmSeam 消费）")
 
 
 class TagBase(BaseModel):

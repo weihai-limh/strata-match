@@ -9,7 +9,7 @@ from typing import List, Optional
 import structlog
 
 from app.database import get_db
-from app.models.schemas import QueryResponse, ComposeInfo, AssetResponse, ToolCompactResponse, QueryRequest
+from app.models.schemas import QueryResponse, ComposeInfo, AssetResponse, ToolCompactResponse, QueryRequest, SkillsCompactResponse
 from app.services.llm_service import llm_service, fill_template
 from app.services.asset_service import asset_service
 from app.services.tool_service import tool_service
@@ -64,6 +64,25 @@ def _resolve_lang_value(
         except (json.JSONDecodeError, TypeError):
             pass
     return fallback or ""
+
+
+def _skills_to_compact(skills: List[dict], lang: str = "en") -> List[SkillsCompactResponse]:
+    """_b: 将 skills_prompt 行转成结构化 SkillsCompactResponse（按 lang 解析 name/content）。"""
+    result = []
+    for s in skills or []:
+        result.append(SkillsCompactResponse(
+            key=s.get("key", ""),
+            name=_resolve_lang_value(
+                s.get("name_en", s.get("key")), s.get("lang_type"),
+                s.get("name_lang"), lang,
+            ) or s.get("key"),
+            content=_resolve_lang_value(
+                s.get("content"), s.get("lang_type"),
+                s.get("content_lang"), lang,
+            ) or s.get("content", ""),
+            tags=s.get("tags"),
+        ))
+    return result
 
 
 class MatchService:
@@ -143,6 +162,7 @@ class MatchService:
         # ====== Phase 2: skills-tags 二级匹配 ======
         matched_skills_tags = []
         skills_enhanced_prompt = None
+        skills_response = []  # _b: 结构化 skills
         
         if best_match.get("skills_tags"):
             enhanced_result = await self._apply_skills_enhancement(
@@ -154,6 +174,7 @@ class MatchService:
             if enhanced_result:
                 matched_skills_tags = enhanced_result["skills_tags"]
                 skills_enhanced_prompt = enhanced_result["enhanced_prompt"]
+                skills_response = enhanced_result.get("skills", [])
         
         # 使用增强后的 Prompt（V0.1.2_b: 按 lang 从 *_lang 字典取，未命中回退 best_match["prompt"]）
         primary_prompt = skills_enhanced_prompt or _resolve_lang_value(
@@ -201,7 +222,8 @@ class MatchService:
             compose_info=None,
             assets=assets,
             tools=tools,
-            tool_tasks=self._build_tool_tasks(tools)
+            tool_tasks=self._build_tool_tasks(tools),
+            skills=skills_response
         )
     
     async def _find_matching_tools(
@@ -464,6 +486,7 @@ class MatchService:
             
             # Step 3: Skills 二级匹配
             matched_skills_tags = []
+            skills_response = []  # _b: 结构化 skills
             if best_match.get("skills_tags"):
                 enhanced_result = await self._apply_skills_enhancement(
                     user_ask=user_ask,
@@ -473,6 +496,7 @@ class MatchService:
                 )
                 if enhanced_result:
                     matched_skills_tags = enhanced_result["skills_tags"]
+                    skills_response = enhanced_result.get("skills", [])
             
             # Step 3.5: available_tools 解析（_a C1 双来源）
             #   - 调用方显式传 → 以调用方为准（覆盖）
@@ -544,7 +568,7 @@ class MatchService:
             
             return QueryResponse(
                 primary_prompt=strategy_prompt,
-                candidates=[c["prompt"] for c in candidates[1:]],
+                candidates=[_resolve_lang_value(c["prompt"], c.get("lang_type"), c.get("prompt_lang"), lang) for c in candidates[1:]],
                 matched_tags=matched_tags,
                 matched_skills_tags=matched_skills_tags,
                 subtype=best_match.get("subtypes"),
@@ -557,7 +581,8 @@ class MatchService:
                 ),
                 assets=assets,
                 tools=tools,
-                tool_tasks=self._build_tool_tasks(tools)
+                tool_tasks=self._build_tool_tasks(tools),
+                skills=skills_response
             )
             
         except Exception as e:
@@ -830,7 +855,7 @@ class MatchService:
         if not selected_keys:
             # skills_tags 不为空但无匹配 → 返回原始 Prompt（不报错）
             logger.info("LLM未选中任何skill，返回原始Prompt")
-            return {"skills_tags": [], "enhanced_prompt": base_prompt}
+            return {"skills_tags": [], "enhanced_prompt": base_prompt, "skills": []}
 
         # 步骤3: 查询 skills_prompt 表
         subtype = best_match.get("subtypes", "")
@@ -838,7 +863,7 @@ class MatchService:
 
         if not skills:
             logger.info("skills_prompt查询为空，返回原始Prompt")
-            return {"skills_tags": selected_keys, "enhanced_prompt": base_prompt}
+            return {"skills_tags": selected_keys, "enhanced_prompt": base_prompt, "skills": []}
 
         # 步骤4: 拼接 primary_prompt（V0.1.2_b: skill 名称/内容按 lang 取）
         parts = [base_prompt]
@@ -860,7 +885,11 @@ class MatchService:
                      applied_skills=[s["key"] for s in skills],
                      prompt_len=len(enhanced))
 
-        return {"skills_tags": selected_keys, "enhanced_prompt": enhanced}
+        return {
+            "skills_tags": selected_keys,
+            "enhanced_prompt": enhanced,
+            "skills": _skills_to_compact(skills, lang),
+        }
 
     # ====== Phase 2 END ======
 
