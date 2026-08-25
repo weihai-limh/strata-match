@@ -87,7 +87,7 @@ curl http://localhost:13156/health
 | **统一 token（v0.1.2_a）** | 权限（token）+ 身份（user-id）双轨，先验权再归身份；`sl-{uuid}` → `sm-{uuid}` 身份映射 |
 | **技能分片跨 Prompt 复用** | skills_prompt 独立表，一条 skill 多条 Prompt 引用 |
 | **自动摄取替代手动维护** | JSONL → UPSERT，review_status 四态 |
-| **反馈驱动持续改进** | quality feedback 记录，v0.2 分析 |
+
 
 ---
 
@@ -133,22 +133,6 @@ curl http://localhost:13156/health
 
 ---
 
-## 九、项目愿景
-
-> 让每个 AI 应用都有一个自动匹配最优策略的引擎——不是靠手写，不是靠运气，是靠一二级匹配；也让每个应用都能"看见"整个 text-cli 能力生态，而不必逐端点接线。
-
----
-
-## 十、下一步
-
-| 角色 | 建议的第一件事 |
-|------|--------------|
-| **开发者** | `curl POST /api/v1/query` 体验策略匹配 |
-| **架构师** | 阅读 `design_zh.md` 了解匹配引擎设计 |
-| **运维者** | `docker compose -f deploy/container/docker-compose.yml up -d` |
-
----
-
 ## 许可证
 
 | 代码目录 | 协议 |
@@ -158,5 +142,3 @@ curl http://localhost:13156/health
 策略资产由部署者自行管理。
 
 ---
-
-_文档版本：v1.0｜2026-08-14｜移除"魔杖"隐喻，补元数据块 + 验证时刻节 + V0.1.2_a（多 tc 聚合目录 / tools[] 增强 / 统一 token）_

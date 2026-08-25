@@ -90,6 +90,6 @@ curl http://localhost:13156/api/v1/prompts/role_play
 |------|---------|:----:|
 | v0.1 | skills-tags matching + subtype + Job | ✅ |
 | v0.1.1 | auto-ingestion + auth + memory + feedback | ✅ |
-| v0.2 (planned / 规划) | quality feedback analysis | ⏳ |
+
 
 **Honesty / 诚实地说**：Solo project (bus factor=1), zero external users. Strategy assets distributed separately, not in this repo. / 单人项目（bus factor=1），零外部用户。策略资产独立分发，不进此 repo。

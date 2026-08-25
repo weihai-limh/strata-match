@@ -279,7 +279,6 @@ src/config.yaml → Settings 模型（Pydantic）
 | 部署在内网 | 低 | `auth.enabled=false` |
 | 恶意调用 query | 中 | `auth.enabled=true` + `required=true` 时强制认证（v0.1.2_a：query 已移出豁免，需 token） |
 | synth-loop 内部调用 | 低 | service scope token + user-id 透传（v0.1.2_a token 双轨） |
-| 策略资产泄露 | 高 | 资产独立分发，代码不含 5000+ Prompt |
 | tc 凭证外泄（v0.1.2_a） | 高 | tc_endpoints 双 token 落库预留；响应零 url / 零 token（红线，测试锁定） |
 
 ### 8.1 认证三层行为 + token 双轨（v0.1.2_a）
@@ -344,7 +343,7 @@ src/config.yaml → Settings 模型（Pydantic）
 | v0.1.1 | 认证 + 摄取 + 记忆 + 反馈 | 基础设施版本 |
 | v0.1.2 | 相位驱动动态策略 + fill_template 泛化 + 四项目契约对齐 | 创新版本 |
 | v0.1.2_a | tc 消费链路收敛（B 线聚合目录 + C 线 tools[] 增强 + 统一 token）+ 与 sl 交叉验证 5 项全通过 | 纠偏版本（不升版本号） |
-| v0.2（规划） | 质量反馈分析 + 路由优化 | 闭环版本 |
+
 
 ---
 
