@@ -27,7 +27,7 @@ strata-match 提供 RESTful API，所有请求和响应均使用 JSON 格式。
 
 ## 认证
 
-v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.enabled` + `auth.required`）。默认关闭（`auth.enabled=false`），开箱即用。
+v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.enabled` + `auth.required`）。默认开启（`auth.enabled=true`，不假设内网）；`required=false` 时"有则校验、无则放行"。
 
 **v0.1.2_a 起 token 双轨（先验权再归身份）**：
 
@@ -36,9 +36,9 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 | `x-stratamatch-token` | 权限 | 统一 token（user/service/admin scope，sha256 hash 校验），`tokens` 表签发 |
 | `x-stratamatch-user-id` | 身份 | `sl-{uuid}` → `map_user_id` → `sm-{uuid}` |
 
-- `/api/v1/query` **已移出** `exempt_paths`（v0.1.2_a）：`auth.enabled=true` 时 query 需带 token
-- `enabled=false`（默认）维持开箱即用，行为不变
-- 管理面形态（R6）：tc 聚合目录**直接改 DB/配置种子，无管理 API**（与 sl 运行时表管理 API 刻意不对称）
+- `/api/v1/query` ：`auth.enabled=true` 时 query 需带 token
+- `enabled=true`（默认，不假设内网）：`required=false` 时"有则校验、无则放行"，`required=true` 时强制校验（未携带有效 token/user-id 返回 401）
+
 
 ## 错误处理
 
@@ -86,9 +86,9 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 | assets_limit | integer | 否 | Assets 返回数量（默认 3） |
 | tool_subtypes | array | 否 | 工具子类型过滤：textcli/mcp/api/sdk |
 | tools_limit | integer | 否 | 工具返回数量（默认 5） |
-| phase | object | 否 | 相位信息（v0.1.2）：含 name/description 等，触发 fill_template 动态策略生成 |
-| available_tools | array | 否 | 当前可用工具列表（v0.1.2）；v0.1.2_a：为空 + `tc.discovery=true` → 自动注入聚合工具相关子集（Top-N 200） |
-| lang | string | 否 | 请求语言（v0.1.2_b）：可选，缺省默认 `en`；`lang` 作 key 从 `*_lang` 字典过滤输出对应语言 |
+| phase | object | 否 | 相位信息：含 name/description 等，触发 fill_template 动态策略生成 |
+| available_tools | array | 否 | 当前可用工具列表 + `tc.discovery=true` → 自动注入聚合工具相关子集（Top-N 200） |
+| lang | string | 否 | 请求语言：可选，缺省默认 `en`；`lang` 作 key 从 `*_lang` 字典过滤输出对应语言 |
 
 **请求示例**：
 
@@ -216,7 +216,7 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 }
 ```
 
-**相位分支响应示例（v0.1.2 / v0.1.2_b）**：
+**相位分支响应示例**：
 
 ```json
 {
@@ -245,7 +245,7 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 }
 ```
 
-> **相位语义（v0.1.2_b）**：
+> **相位语义**：
 > - `primary_prompt` 按 `lang` 由 LLM 生成（`PHASE_STRATEGY_TEMPLATE` 加 `lang` 占位）；
 > - 响应含结构化 `skills[]`（`query_with_phase` 也返回，供 pk 消费）；
 > - **sm 保持单相位定位**（不产整棵相位树，认知隔离+P_ctrl）；pk 的 `PhasePlanPlanner` 多次调用 sm（每相位取一次策略包）生成/扩展整树；
@@ -265,10 +265,10 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 | compose_info | object | 多模态整合信息（可选） |
 | assets | array | 匹配的 Assets 资源 |
 | tools | array | 匹配的工具资源（精简格式，v0.1.2_a 增强） |
-| skills | array | **结构化技能分片（v0.1.2_b 新增）**：`{key, name, content, tags}`——按 lang 解析后的技能内容，供 pk `SmSeam` 升级消费 |
+| skills | array | `{key, name, content, tags}`——按 lang 解析后的技能内容，供 pk `SmSeam` 升级消费 |
 | tool_tasks | array | 异步工具引用（v0.1.2_a，可选）：`{task_id, poll_url}`——仅表达 `is_async` 属性，不触发编排 |
 
-**skills[] 项字段（v0.1.2_b 契约锚，供 pk/sl 消费）**：
+**skills[] 项字段**：
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
@@ -277,17 +277,17 @@ v0_1_1 起支持 `x-stratamatch-user-id` Header 认证，三层行为（`auth.en
 | content | string | 按 lang 解析后的技能内容（`content_lang` 字典过滤） |
 | tags | string | 技能标签 |
 
-**tools[] 项字段（v0.1.2_a 契约锚，供 sl 消费）**：
+**tools[] 项字段**：
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | id | integer | 工具 ID |
 | name | string | 工具名（兜底语言） |
-| name_lang | string | **按 lang 过滤后的名称单值（v0.1.2_b）**：`name_lang` 字典按 `lang` 过滤，未命中回退 `name` |
+| name_lang | string | ：`name_lang` 字典按 `lang` 过滤，未命中回退 `name` |
 | subtype | string | textcli/mcp/api/sdk |
 | command | string | 原样透传的 tc 指令（含 `AI:` 前缀，指令优先） |
 | description | string | 描述（兜底语言） |
-| description_lang | string | **按 lang 过滤后的描述单值（v0.1.2_b）** |
+| description_lang | string | **按 lang 过滤后的描述单值** |
 | usage | string | `domain;action` 规范标识（**纯净无前缀**，供 LLM 拼 AI: 指令）；真相源优先级：聚合发现 → 本地表 → command 降级 |
 | endpoint_alias | string | 逻辑端点名（可选，来自 tc 聚合目录，供下游路由） |
 | estimated_time | string | 耗时预估（可选，如 `"3s"`；缺失静默跳过，下游按短任务） |
@@ -651,6 +651,7 @@ GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
 ### Job 管理
 
 > Job 用于 synth-loop 与 strata-match 之间跨组件任务协同。Job ID 前缀 `sg-` 表示 synth-loop 发起，`sm-` 表示 strata-match 内部。
+> **Job 创建由内部完成**（query 路径经 `job_service.get_or_create` 自动创建/获取，`sg-` 前缀由 synth-loop 触发）——对外不提供创建端点，也不提供状态更新端点（仅关闭）。
 
 #### GET /api/v1/jobs
 
@@ -693,32 +694,9 @@ GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
 
 获取单个 Job 详情。
 
-#### POST /api/v1/jobs
-
-创建 Job。
-
-**请求参数**：
-
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| id | string | 是 | Job ID（前缀 sg-/sm-） |
-| source_type | string | 是 | 来源：sg / sm |
-| total_steps | integer | 是 | 总步骤数 |
-| context | object | 否 | 任务上下文 |
-
-#### PATCH /api/v1/jobs/{job_id}
-
-更新 Job 状态。
-
-**请求参数**：
-
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| status | string | 否 | 状态：active / closed |
-
 #### POST /api/v1/jobs/{job_id}/close
 
-关闭 Job（快捷操作，等价于 `PATCH ... {status: "closed"}`）。
+关闭 Job（状态置为 `closed`）。
 
 ---
 
@@ -744,6 +722,10 @@ GET /api/v1/prompts/role_play?tag=商业&page=1&page_size=10
 #### GET /api/v1/users
 
 获取所有用户列表。
+
+#### GET /api/v1/users/{user_id}
+
+查询单个用户。
 
 #### POST /api/v1/users
 
@@ -1044,9 +1026,3 @@ A: 支持 OpenAI API 兼容的所有 LLM（默认使用 DeepSeek），包括：
 - 本地部署的 LLM（如 Ollama）
 
 在 `config.yaml` 中配置 `llm.api_base` 和 `llm.api_key` 即可。也可通过环境变量 `DEEPSEEK_API_KEY` 注入。
-
----
-
-*文档版本：v1.1*
-*更新时间：2026-08-25 | v0.1.2_b：lang 参数 / skills[] 结构化 / *_lang 多语言字典 / CRUD 模型 _cn→_lang*
-*v0.1.2_a：token 双轨 / query 移出豁免 / tools[] 契约锚增强 / tool_tasks*

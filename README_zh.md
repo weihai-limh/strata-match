@@ -1,10 +1,6 @@
 # strata-match
 
-
-
-**策略供应引擎** — 标签匹配 + LLM 精选 + 自动摄取 + 用户记忆 + 质量反馈
-
-> 一个 `POST /api/v1/query` —— 自动匹配最优 Prompt + 技能分片 + 工具 + 素材。不用手写策略。
+> 一个 `POST /api/v1/query` —— 自动匹配项目内最优 Prompt + 技能分片 + 工具 + 素材。
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
@@ -12,11 +8,23 @@
 
 ## ⚡ 30 秒看到效果
 
-```bash
-pip install -r src/requirements.txt
-PYTHONPATH=src python -m app.main
+用预构建制品，解包即起（想自构建？见 `scripts/release/build_all.py`）：
 
-# 意图匹配查询
+```bash
+# Windows 解包后
+deploy/win/strata-match-v0.1.2/start.bat
+
+# Linux 解包后
+bash deploy/linux/strata-match-v0.1.2/start.sh
+
+# 容器（装有 Docker 的机器）
+python scripts/release/container/build.py
+docker run -d -p 13156:13156 strata-match:latest
+```
+
+起服务后验证：
+
+```bash
 curl -X POST http://localhost:13156/api/v1/query \
   -H "Content-Type: application/json" \
   -d '{"user_ask":"帮我写一份商业计划书"}'
@@ -33,6 +41,16 @@ strata-match 是一个**策略供应引擎**——根据用户意图自动匹配
 ```
 用户意图 → LLM 标签化 → 一级标签匹配 → 二级 skills-tags 匹配 → 增强策略输出
 ```
+
+**是什么 / 不是什么**：
+
+| 是 | 不是 |
+|------|------|
+| 策略供应服务（`match_service.py`） | 编排引擎（那是 synth-loop） |
+| 多 tc 聚合目录（`tc_directives` sync 冷路径） | LLM 框架 |
+| 四种资源统一管理平台（CRUD 路由） | 知识检索（RAG） |
+| skills-tags 二级匹配引擎（`skills_prompt_service.py`） | tc 执行者（**只查询不执行**，红线） |
+| 独立可服务的 HTTP API（`POST /api/v1/query`） | synth-loop 的附件 |
 
 > **独立可服务**：不依赖任何消费者，可独立运行或与 synth-loop 联动降级。
 
@@ -56,9 +74,15 @@ strata-match 是一个**策略供应引擎**——根据用户意图自动匹配
 ### 1️⃣ 快速通道
 
 ```bash
-pip install -r src/requirements.txt
-PYTHONPATH=src python -m app.main
-# 服务运行在 http://localhost:13156
+# Windows 解包后
+deploy/win/strata-match-v0.1.2/start.bat
+
+# Linux 解包后
+bash deploy/linux/strata-match-v0.1.2/start.sh
+
+# 容器（装有 Docker 的机器）
+python scripts/release/container/build.py
+docker run -d -p 13156:13156 strata-match:latest
 ```
 
 ### 2️⃣ 意图查询
@@ -70,9 +94,8 @@ curl -X POST http://localhost:13156/api/v1/query \
 # → 返回专家 Prompt + 相关技能分片 + 工具
 ```
 
-
 ```bash
-# 相位感知查询（v0.1.2）
+# 相位感知查询
 curl -X POST http://localhost:13156/api/v1/query \
   -H "Content-Type: application/json" \
   -d '{"user_ask":"做一期AI科普视频","phase":{"name":"脚本","description":"撰写完整视频脚本，含口播文案、画面描述、转场标记"}}'
@@ -87,6 +110,27 @@ curl http://localhost:13156/health
 
 ---
 
+## 它怎么工作
+
+```
+请求 → LLM 标签化 → 一级标签匹配 → 二级 skills-tags 精选 → 增强策略输出
+```
+
+**两级匹配（一级粗筛 + 二级精选）**：
+
+```
+一级：LLM 标签化（tag_user_intent）→ 按标签匹配 Prompt / Tool / Asset（Jaccard 得分 + 权重排序）
+二级：从 Prompt 关联的 skills_tags 中，LLM 选出最相关的技能分片 → 查 skills_prompt 表 → 拼接增强主 Prompt → 结构化 skills[] 返回
+```
+
+- **相位分支**：请求带 `phase`（含相位名/描述）→ 不走预制模板，`fill_template` + LLM 按相位描述**现写**该相位策略——**单相位定位**，不产整棵相位树，树由消费方自己组装。
+- **tc 聚合目录**：sync 冷路径聚合多个 text-cli 端点的指令目录（`GET /text-cli/skills` → UPSERT `tc_directives`）——`tools[]` 带路由信息（`endpoint_alias` / `estimated_time` / `is_async`）；**只查询不执行**。
+- **降级链**：LLM 不可用 → 关键词匹配；无匹配 → 兜底 Prompt + 空数组——每一级都保证有策略输出，不把故障抛给调用方。
+
+> 架构细节详见 `docs/design_zh.md`
+
+---
+
 ## 它能为你做什么
 
 | 结果 | 为什么 |
@@ -94,34 +138,11 @@ curl http://localhost:13156/health
 | **一个入口获取全套策略** | 一个 `POST /api/v1/query` 同时拿到 Prompt + 技能 + 工具 + 素材 |
 | **策略自动匹配** | LLM 标签化 + 二级匹配，不需要手写 if-else |
 | **相位自适应** | 传入相位描述 → LLM 理解语义 → 动态生成该相位的专属策略，不再依赖预制模板 |
-| **多语言契约（v0.1.2_b）** | 请求带 `lang` → `*_lang` 字典按语言过滤输出；全语种支持，语言可控 |
-| **结构化技能（v0.1.2_b）** | `skills[]` 结构化返回（key/name/content/tags），供 pk/sl 直接消费，不再靠 LLM 猜 |
-| **相位策略包（v0.1.2_b）** | 相位分支返回结构化策略包（prompt+tools+skills+assets+按 lang），保持单相位定位，供 pk 多次调用扩展整树 |
+| **多语言契约** | 请求带 `lang` → `*_lang` 字典按语言过滤输出；全语种支持，语言可控 |
+| **结构化技能** | `skills[]` 结构化返回（key/name/content/tags），供下游直接消费，不再靠 LLM 猜 |
+| **相位策略包** | 相位分支返回结构化策略包（prompt+tools+skills+assets+按 lang），保持单相位定位，供消费方多次调用扩展整树 |
 | **技能分片跨 Prompt 复用** | skills_prompt 独立表，一条 skill 可被多条 Prompt 引用 |
-| **自动摄取替代手动维护** | JSONL 预处理 + 管理页面上传，UPSERT 幂等入库 |
 
-
----
-
-## 与同类方案对比
-
-| 能力 | 传统 Prompt 管理 | RAG | **strata-match** |
-|------|:--------------:|:---:|:----------------:|
-| 意图→Prompt 自动匹配 | ❌ 手动 | ❌ 检索 | ✅ 二级匹配 |
-| 技能分片复用 | ❌ | ❌ | ✅ skills-tags |
-| 工具+Assets 联动 | ❌ | ❌ | ✅ 统一返回 |
-| 自动摄取管道 | ❌ | 部分 | ✅ JSONL + UPSERT |
-| 质量反馈环 | ❌ | ❌ | ✅ recording phase |
-| 独立可服务 HTTP | ❌ | ✅ | ✅ |
-
----
-
-## 媒介轴
-
-| 轴 | 媒介 | 赋能能力 | 场景 |
-|----|------|---------|------|
-| **策略查询** | `POST /api/v1/query` | 任意 HTTP 客户端获取专家策略 | synth-loop 调用或独立 cURL |
-| **管理面板** | `http://localhost:13156/admin/*` | Prompt/Tool/Asset/User 可视化 | 运维管理 |
 
 ---
 
@@ -150,26 +171,33 @@ strata-match/
 │   ├── design_zh.md       #     架构设计
 │   └── api_zh.md          #     API 参考
 ├── examples/              # 使用示例
-└── scripts/ingest/        # 数据摄取脚本
+└── scripts/               # 脚本
 ```
+
+---
 
 ## 文档地图
 
-| 类别 | 文件 | 说明 |
-|------|------|------|
-| 📖 产品文档 | [docs/product_zh.md](docs/product_zh.md) | 产品定位、能力、上手 |
-| 🏗️ 设计文档 | [docs/design_zh.md](docs/design_zh.md) | 系统架构、数据流、匹配引擎 |
-| 📡 API 参考 | [docs/api_zh.md](docs/api_zh.md) | 端点定义 |
+| 你是 | 去这里 |
+|:---|:---|
+| 项目介绍 / 完整中文 | [在线地址](https://github.com/weihai-limh/strata-match/blob/main/README_zh.md) 或者 [相对地址](README_zh.md) |
+| 产品文档 | [在线地址](https://github.com/weihai-limh/strata-match/blob/main/docs/product_zh.md) 或者 [相对地址](docs/product_zh.md) |
+| 了解技术架构与实现细节 | [在线地址](https://github.com/weihai-limh/strata-match/blob/main/docs/design_zh.md) 或者 [相对地址](docs/design_zh.md) |
+| API 参考 | [在线地址](https://github.com/weihai-limh/strata-match/blob/main/docs/api_zh.md) 或者 [相对地址](docs/api_zh.md) |
 
-## 开发状态
+---
+
+## 开发状态与版本模型
 
 | 版本 | 验收标准 | 状态 |
 |------|---------|:----:|
-| v0.1 | skills-tags 二级匹配 + subtype 分类 + Job 协同 | ✅ 已发布 |
-| v0.1.1 | 自动摄取 + 用户认证 + 记忆 + 质量反馈 | ✅ 已发布 |
-| v0.1.2 | 相位驱动动态策略 + 四项目契约对齐 + 测试基建 | 🔧 代码完成，待联调 |
-| v0.1.2_b | 多语言契约（lang/*_lang/lang_type）+ 相位供应结构化策略包（skills[]）+ 管理面 _cn→_lang | ✅ 代码完成，待消费方（pk/sl）适配联调 |
+| v0.1 | 二级匹配 + 四种资源 CRUD + Job 协同 | ✅ 基线版本 |
+| v0.1.1 | 认证 + 摄取 + 记忆 + 反馈 | ✅ 基础设施版本 |
+| v0.1.2 | 相位驱动动态策略 + fill_template 泛化 + 四项目契约对齐 | ✅ 创新版本 |
+| v0.1.2_a | tc 消费链路收敛（B 线聚合目录 + C 线 tools[] 增强 + 统一 token）+ 与 sl 交叉验证 5 项全通过 | ✅ 纠偏（不升版本号） |
+| v0.1.2_b | 多语言契约（lang/*_lang 字典 / lang_type）+ 相位供应结构化策略包（skills[]）+ 管理面 `_cn`→`_lang` | ✅ 补强（不升版本号） |
 
+---
 
 ## 许可证
 
@@ -178,3 +206,5 @@ strata-match/
 | `src/app/` | Apache 2.0 | 核心匹配引擎，自由使用 |
 
 策略资产由部署者自行管理，不进此 repo。
+
+**Apache 2.0** · [LICENSE](LICENSE) · [GitHub](https://github.com/weihai-limh/strata-match)

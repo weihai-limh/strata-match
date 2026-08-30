@@ -76,7 +76,7 @@ class CORSSettings(BaseSettings):
 
 class AuthSettings(BaseSettings):
     """v0_1_1: 用户认证配置（_a: query 移出豁免——token 启用后校验）"""
-    enabled: bool = False
+    enabled: bool = True   # 不假设内网，默认开启
     required: bool = False
     exempt_paths: List[str] = [
         "/api/v1/jobs", "/api/v1/users",

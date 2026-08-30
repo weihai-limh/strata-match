@@ -671,9 +671,9 @@ async def insert_initial_data(db: aiosqlite.Connection):
         "multimodal", "通用", None,
         "General Image Prompt Generator", "通用图像提示词生成器", '{"zh":"通用图像提示词生成器"}',
         "A general image prompt generator", "通用图像提示词生成器", '{"zh":"通用图像提示词生成器"}',
-        "Generate an image prompt based on the description: {{user_ask}}",
-        "根据描述生成图像提示词：{{user_ask}}",
-        '{"zh":"根据描述生成图像提示词：{{user_ask}}"}',
+        "Generate an image prompt based on the description: {user_ask}",
+        "根据描述生成图像提示词：{user_ask}",
+        '{"zh":"根据描述生成图像提示词：{user_ask}"}',
         "Generate an image", "生成一张图片", '{"zh":"生成一张图片"}',
         "zh", 0.1, 1, 1
     ))

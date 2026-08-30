@@ -1,0 +1,12 @@
+# strata-match 容器构建上下文排除规则
+# 目标：运行时库与开发产物不进入镜像（由容器内 init_db() / compose 卷管理）
+.git
+.dev
+**/__pycache__
+**/*.pyc
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/.venv
+**/venv
+**/*.pyc

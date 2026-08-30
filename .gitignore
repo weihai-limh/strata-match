@@ -21,3 +21,6 @@ __pycache__/
 # Environment
 .env
 .env.local
+
+# Data ingestion scripts (not distributed — strategy assets are managed by the deployer)
+scripts/ingest/

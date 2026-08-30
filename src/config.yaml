@@ -42,7 +42,7 @@ cors:
 
 # v0_1_1 新增配置段
 auth:
-  enabled: false       # 是否开启用户ID校验
+  enabled: true        # 是否开启用户ID校验（不假设内网，默认开启）
   required: false      # 是否强制校验（仅 enabled=true 时生效）
   exempt_paths:        # 豁免路径（_a：/api/v1/query 已移出——token 启用后校验）
     - "/api/v1/jobs"
