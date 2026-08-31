@@ -111,5 +111,5 @@ if __name__ == "__main__":
         host=settings.server.host,
         port=settings.server.port,
         reload=settings.server.reload,
-        debug=settings.server.debug
+        log_level="debug" if settings.server.debug else "info"
     )
