@@ -118,31 +118,31 @@ if "%OPENAI_API_KEY%"=="" (
     if not "%DEEPSEEK_API_KEY%"=="" set "OPENAI_API_KEY=%DEEPSEEK_API_KEY%"
 )
 if not "%OPENAI_API_KEY%"=="" (
-    echo [OK] OPENAI_API_KEY 已设置
+    echo [OK] OPENAI_API_KEY set
 ) else (
-    echo [WARN] OPENAI_API_KEY 未设置；LLM 调用将失败，请先 set OPENAI_API_KEY=sk-xxx
+    echo [WARN] OPENAI_API_KEY not set; LLM calls will fail. set OPENAI_API_KEY=sk-xxx
 )
 
 :: python 检查
 python --version >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [ERR] Python 未安装或未加入 PATH
+    echo [ERR] Python not found or not in PATH
     pause
     exit /b 1
 )
 
 :: 安装依赖（源码分发：目标机 pip install）
-echo [INFO] 安装依赖 (src/requirements.txt)...
+echo [INFO] Installing dependencies (src/requirements.txt)...
 pip install -r "%~dp0src\\requirements.txt" --quiet
 if %errorlevel% neq 0 (
-    echo [ERR] pip install 失败
+    echo [ERR] pip install failed
     pause
     exit /b 1
 )
-echo [OK] 依赖就绪
+echo [OK] Dependencies ready
 
 :: 启动服务（config.yaml 与 app/ 均在 src/ 下）
-echo [INFO] 启动 strata-match (http://0.0.0.0:13156)...
+echo [INFO] Starting strata-match (http://0.0.0.0:13156)...
 cd /d "%~dp0src"
 python -m app.main
 

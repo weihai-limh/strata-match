@@ -125,7 +125,7 @@ fi
 
 # python 检查
 if ! command -v python3 &>/dev/null; then
-    echo "[ERR] python3 未安装或不在 PATH"
+    echo "[ERR] python3 not found or not in PATH"
     exit 1
 fi
 
